@@ -311,5 +311,58 @@ sudo tail -n 50 /var/log/tomcat10/catalina.out
 * `ERROR` や `SEVERE` 行がないか重点的にチェックする
 
 
+## 12. 起動確認
+
+### 12.1 ブラウザからアクセス
+
+```
+
+http\://<サーバーIP>:8080/atrs/
+
+````
+
+- トップページが正常に表示されること  
+
+---
+
+### 12.2 基本機能テスト
+
+| No. | 操作                      | 期待結果                                 |
+|-----|---------------------------|------------------------------------------|
+| 1   | 会員登録                  | 登録完了メッセージが表示                |
+| 2   | ログイン                  | ユーザー名が画面上部に表示              |
+| 3   | 空席照会                  | 検索結果がリスト表示                    |
+| 4   | フライト選択 → 予約確定   | 「予約が完了しました」と表示             |
+| 5   | マイページ                | 予約一覧が正しく表示                    |
+
+---
+
+### 12.3 データベースチェック
+
+```bash
+# 最新会員を確認
+sudo -u postgres psql -d atrs -c \
+  "SELECT customer_no, kanji_family_name FROM MEMBER ORDER BY customer_no DESC LIMIT 1;"
+
+# 予約テーブル確認
+sudo -u postgres psql -d atrs -c \
+  "SELECT * FROM RESERVATION WHERE customer_no = '<顧客No>';"
+
+````
+
+---
+
+### 12.4 ログ最終確認
+
+```bash
+# Tomcat に例外がないか
+sudo grep -i exception /var/log/tomcat10/catalina.out
+
+# PostgreSQL にエラーがないか
+sudo grep -i error /var/log/postgresql/postgresql-17.5-main.log
+```
+
+* 両ログとも致命的なエラー／例外が出ていなければ完了
+
 
 
