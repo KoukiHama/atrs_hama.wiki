@@ -209,7 +209,7 @@ cd atrs
 
 ---
 
-### 9. スキーマ作成とテストデータ投入
+## 9. スキーマ作成とテストデータ投入
 
 1. **SQL スクリプト実行**
 
@@ -233,4 +233,83 @@ cd atrs
    ```
 
 ---
+
+## 10. アプリケーションビルド
+
+### 10.1 ビルドコマンド
+
+```bash
+# プロジェクトルートへ移動
+cd ~/workspace/atrs/atrs
+
+# テストスキップかつクリーンビルド
+mvn clean package -DskipTests
+````
+
+* `clean`：前回ビルド成果物を削除
+* `package`：各モジュールをコンパイル・パッケージ
+* `-DskipTests`：テストを飛ばしてビルド時間を短縮
+
+---
+
+### 10.2 成果物確認
+
+```bash
+ls atrs-web/target
+# → atrs-web-1.11.0.RELEASE.war が出力されること
+```
+
+* WAR ファイルが生成されていれば成功
+* 見当たらない場合は Maven ログの `ERROR` を確認
+
+## 11. Tomcat へのデプロイ
+
+### 11.1 既存アプリ停止＆削除
+
+```bash
+sudo systemctl stop tomcat10
+sudo rm -rf /var/lib/tomcat10/webapps/atrs*
+````
+
+* 古い WAR と展開済みディレクトリを完全にクリアする
+
+---
+
+### 11.2 WAR 配置
+
+```bash
+sudo cp ~/workspace/atrs/atrs-web/target/atrs-web-1.11.0.RELEASE.war \
+         /var/lib/tomcat10/webapps/atrs.war
+```
+
+* 配置後、Tomcat が自動で WAR を展開してアプリを配置する
+
+---
+
+### 11.3 Tomcat 起動＆状態確認
+
+```bash
+sudo systemctl start tomcat10
+sudo systemctl status tomcat10
+```
+
+* `active (running)` が表示されれば起動成功
+
+---
+
+### 11.4 デプロイログ確認
+
+```bash
+# リアルタイムで Tomcat のログを監視
+sudo journalctl -u tomcat10 -f --since "1 minute ago"
+
+# Catalina.out の最新ログを確認
+sudo tail -n 50 /var/log/tomcat10/catalina.out
+```
+
+* `ServletRegistrationBean` の INFO メッセージが出力されていること
+* `ERROR` や `SEVERE` 行がないか重点的にチェックする
+
+
+
 
