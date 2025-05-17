@@ -43,3 +43,15 @@ $  pg_ctl -D /home/kouki/greensoftware_ex/atrs_db_postgres -l logfile start  #�
 $ pg_ctl -D /home/kouki/greensoftware_ex/atrs_db_postgres -l logfile stop
 
 ```
+
+```
+/data/postgresql.conf と　 /data/pg_hba.conf　を適切に設定（以下はテスト用の例）
+
+postgresql.conf
+listen_addresses = '*'        # what IP address(es) to listen on;
+IPv4アドレス
+
+pg_hba.conf
+host    all             all             0.0.0.0/0            trust
+PostgreSQL再起動
+```
