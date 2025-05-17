@@ -153,7 +153,7 @@ sudo sed -i "s/^#\(host\s\+all\s\+all\s\+127\.0\.0\.1\/32\s\+\)peer/\1md5/" /usr
 1. **PostgreSQL へ接続**
 
    ```bash
-   sudo -u postgres psql
+   psql -U postgres -d postgres
    ```
 
 2. **ATRS 用 DB／ユーザー作成**
