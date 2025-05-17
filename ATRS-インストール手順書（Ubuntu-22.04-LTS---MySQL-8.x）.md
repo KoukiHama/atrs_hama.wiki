@@ -729,5 +729,5 @@ mysql -u root -e "ALTER USER 'root'@'localhost' IDENTIFIED BY 'root'; FLUSH PRIV
 ---
 
 以上でソースビルドによる MySQL ネイティブインストールは完了。
-手順 3～6 の「SQL スクリプト変換」「SQL 実行～動作確認」に戻ってください。
+
 
