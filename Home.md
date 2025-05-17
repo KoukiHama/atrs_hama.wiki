@@ -26,6 +26,14 @@ $ export PATH=/usr/local/pgsql/bin:$PATH #PATHの設定
 ```
 $  initdb -D /home/kouki/greensoftware_ex/atrs_db_postgres --no-localea  #クラスタ作成
 $  pg_ctl -D /home/kouki/greensoftware_ex/atrs_db_postgres -l logfile start #起動を実行
-$  pg_ctl -D stop -l logfile start
+
+ psql -U kouki -d postgres 
+
+ postgres=# CREATE ROLE postgres WITH LOGIN PASSWORD 'postgres';
+ postgres=# ALTER ROLE postgres WITH SUPERUSER;
+ postgres=# \q
+
+
+$  pg_ctl -D stop 
 
 ```
