@@ -131,4 +131,106 @@ sudo systemctl enable --now postgresql-17.5
 sudo systemctl status postgresql-17.5
 ```
 
+---
+
+## 7. ソースコード取得
+
+1. **作業ディレクトリ準備**  
+
+```bash
+   cd ~
+   mkdir -p workspace/atrs
+   cd workspace/atrs
+````
+
+2. **リポジトリクローン**
+
+```bash
+git clone --branch 1.11.0.RELEASE https://github.com/Macchinetta/atrs.git
+cd atrs
+```
+
+3. **モジュール構成確認**
+
+   ```bash
+   ls -1
+   ```
+
+   ```
+   atrs-domain/
+   atrs-env/
+   atrs-initdb/
+   atrs-web/
+   pom.xml
+   ```
+
+4. **Git 状態チェック**
+
+   ```bash
+   git status
+   git rev-parse HEAD
+   ```
+
+   * `On branch 1.11.0.RELEASE` が表示されること
+   * `git rev-parse HEAD` のハッシュをメモ
+
+---
+
+## 8. データベース接続設定
+
+1. **PostgreSQL へ接続**
+
+   ```bash
+   sudo -u postgres psql
+   ```
+
+2. **ATRS 用 DB／ユーザー作成**
+
+   ```sql
+   CREATE DATABASE IF NOT EXISTS atrs WITH ENCODING='UTF8';
+   CREATE USER IF NOT EXISTS atrs_user WITH PASSWORD 'atrs_pass';
+   GRANT ALL PRIVILEGES ON DATABASE atrs TO atrs_user;
+   \q
+   ```
+
+3. **Spring 設定反映**
+
+   ```diff
+   --- atrs-env/src/main/resources/META-INF/spring/atrs-infra.properties.orig
+   +++ atrs-env/src/main/resources/META-INF/spring/atrs-infra.properties
+   @@
+   -database.url=jdbc:postgresql://127.0.0.1:5432/atrs
+   -database.username=postgres
+   -database.password=postgres
+   +database.url=jdbc:postgresql://127.0.0.1:5432/atrs
+   +database.username=atrs_user
+   +database.password=atrs_pass
+   ```
+
+---
+
+### 9. スキーマ作成とテストデータ投入
+
+1. **SQL スクリプト実行**
+
+   ```bash
+   cd atrs-initdb
+   mvn clean sql:execute -P integration-test-postgres
+   ```
+
+2. **実行ログ確認**
+
+   ```bash
+   grep "BUILD SUCCESS" target/migrate.log
+   ```
+
+3. **テーブル一覧／件数チェック**
+
+   ```bash
+   sudo -u postgres psql -d atrs -c "\dt"
+   sudo -u postgres psql -d atrs -c "SELECT COUNT(*) FROM MEMBER;"
+   sudo -u postgres psql -d atrs -c "SELECT COUNT(*) FROM FLIGHT;"
+   ```
+
+---
 
