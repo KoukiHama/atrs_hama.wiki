@@ -731,13 +731,13 @@ mysql -u root -e "ALTER USER 'root'@'localhost' IDENTIFIED BY 'root'; FLUSH PRIV
 以上でソースビルドによる MySQL ネイティブインストールは完了。
 
 
-## 8. オマケ：MariaDB への変更点
+# 8. 付録：MariaDB への変更点
 
 MySQL 用手順から以下のみ差し替えてください。その他の設定や SQL 変換は MySQL と同様に動作します。
 
 ---
 
-### 8.1 Spring プロパティ
+## 8.1 Spring プロパティ
 
 ```diff
 --- a/atrs-infra.properties
@@ -752,7 +752,7 @@ MySQL 用手順から以下のみ差し替えてください。その他の設�
 
 ---
 
-### 8.2 Tomcat JNDI リソース
+## 8.2 Tomcat JNDI リソース
 
 ```diff
 --- a/$CATALINA_HOME/conf/Catalina/localhost/atrs.xml
@@ -766,7 +766,7 @@ MySQL 用手順から以下のみ差し替えてください。その他の設�
 
 ---
 
-### 8.3 Maven POM プロファイル
+## 8.3 Maven POM プロファイル
 
 ```diff
 --- a/atrs-initdb/pom.xml
@@ -786,7 +786,7 @@ MySQL 用手順から以下のみ差し替えてください。その他の設�
 
 ---
 
-### 8.4 SQL スクリプト
+## 8.4 SQL スクリプト
 
 MySQL と同じ `AUTO_INCREMENT`・`DROP … CASCADE` 削除・日付関数置換で動作します。特別な SQL 変更は不要です。
 
