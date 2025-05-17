@@ -24,8 +24,14 @@ $ export PATH=/usr/local/pgsql/bin:$PATH #PATHの設定
 ```
 
 ```
+$ export PATH=$HOME/sw360postgres/bin:$PATH
+$ export PGDATA=$HOME/greensoftware_ex/atrs_db_postgres
+```
+
+```
 $  initdb -D /home/kouki/greensoftware_ex/atrs_db_postgres --no-localea  #クラスタ作成
-$  pg_ctl -D /home/kouki/greensoftware_ex/atrs_db_postgres -l logfile start #起動を実行
+
+$  pg_ctl -D /home/kouki/greensoftware_ex/atrs_db_postgres -l logfile start  #起動を実行
 
  psql -U kouki -d postgres 
 
@@ -34,6 +40,6 @@ $  pg_ctl -D /home/kouki/greensoftware_ex/atrs_db_postgres -l logfile start #起
  postgres=# \q
 
 
-$  pg_ctl -D stop 
+$ pg_ctl -D /home/kouki/greensoftware_ex/atrs_db_postgres -l logfile stop
 
 ```
