@@ -428,4 +428,4 @@ http://<UbuntuサーバのIP>:8080/atrs/
 ---
 
 以上で Ubuntu 環境への ATRS インストールは完了。
-不明点や障害があれば、Tomcat／PostgreSQL のログや Maven 実行ログを参照して原因を絞り込んでください。
+不明点や障害があれば、Tomcat／PostgreSQL のログや Maven 実行ログを参照。
