@@ -4,7 +4,7 @@ Welcome to the atrs_hama wiki!
 
 ```
 # apt-get update
-# apt install gcc make zlib1g-dev libreadline-dev pkg-config libicu-dev
+# apt install gcc make zlib1g-dev libreadline-dev pkg-config libicu-dev bison
 ```
 
 ```
