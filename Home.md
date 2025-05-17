@@ -6,3 +6,11 @@ Welcome to the atrs_hama wiki!
 # apt-get update
 # apt install gcc make zlib1g-dev libreadline-dev
 ```
+
+```
+$ sudo su -
+# useradd -m -d /home/postgres postgres
+# passwd postgres
+
+exit
+```
