@@ -147,59 +147,141 @@ Spring → Tomcat → Maven の順で MySQL 用に切り替える。
 
 # 4. SQL スクリプトの変換
 
-`integration-test-postgres` → `integration-test-mysql` フォルダ名もリネーム済みを前提。
+ATRS の初期化用 SQL は PostgreSQL 前提で書かれているため、MySQL でそのまま動かすには文法や構文を置き換える必要がある。ここでは以下の４種類のスクリプトを、順を追って変更する方法を解説する。
+
+1. **テーブル削除スクリプト** (`00000_drop_all_tables.sql`)
+2. **テーブル作成スクリプト** (`00100_create_all_tables.sql`)
+3. **データ投入スクリプト**（INSERT 系）
+4. **ループ／関数スクリプト**（ピーク時期登録・フライト投入）
 
 ---
 
 ## 4.1 テーブル削除スクリプト
 
-**対象**
-`…/integration-test-mysql/00000_drop_all_tables.sql`
+### 変更対象ファイル
 
-```diff
---- a/00000_drop_all_tables.sql
-+++ b/00000_drop_all_tables.sql
-@@
--DROP TABLE IF EXISTS MEMBER_LOGIN CASCADE;
-+DROP TABLE IF EXISTS MEMBER_LOGIN;
--DROP TABLE IF EXISTS MEMBER CASCADE;
-+DROP TABLE IF EXISTS MEMBER;
+```
+atrs-initdb/src/sqls/integration-test-mysql/00000_drop_all_tables.sql
 ```
 
-* **意図**: MySQL は `CASCADE` を無視するため削除
-* **注意**: 外部キー制約は別途無効化 or 削除順序で対応
+### 変更前の例
+
+```sql
+-- PostgreSQL版
+DROP TABLE IF EXISTS MEMBER_LOGIN CASCADE;
+DROP TABLE IF EXISTS MEMBER CASCADE;
+...
+```
+
+### 変更後の例
+
+```sql
+-- MySQL版
+DROP TABLE IF EXISTS MEMBER_LOGIN;
+DROP TABLE IF EXISTS MEMBER;
+...
+```
+
+### 変更ポイント・目的
+
+* **CASCADE**
+
+  * PostgreSQL では依存オブジェクト（外部キー制約など）も一括削除
+  * MySQL では構文として認識されずエラーのもとになる
+* **IF EXISTS**
+
+  * 何度実行しても「テーブルなし＝スキップ」で安全
+
+### 具体的手順
+
+1. 全行を検索：`CASCADE;`
+2. `CASCADE` という単語を削除
+3. 各 `DROP TABLE` 行に `IF EXISTS` が付いていることを確認
+4. 保存後、MySQL CLI や `mvn sql:execute` で文法チェック
+
+### 注意点
+
+* 外部キー依存による「子テーブルが残っているため DROP TABLE が失敗」する場合は、
+
+  * 事前に `SET FOREIGN_KEY_CHECKS = 0;` を実行
+  * もしくは、子→親の順序で DROP を並べる
 
 ---
 
 ## 4.2 テーブル作成スクリプト
 
-**対象**
-`…/integration-test-mysql/00100_create_all_tables.sql`
+### 変更対象ファイル
 
-```diff
---- a/00100_create_all_tables.sql
-+++ b/00100_create_all_tables.sql
-@@ CREATE TABLE RESERVE_FLIGHT (
--  RESERVE_FLIGHT_NO INT NOT NULL,
-+  RESERVE_FLIGHT_NO INT NOT NULL AUTO_INCREMENT,
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
--- 全ての CREATE SEQUENCE 文を削除
+```
+atrs-initdb/src/sqls/integration-test-mysql/00100_create_all_tables.sql
 ```
 
-* **意図**: PostgreSQL のシーケンス → MySQL の `AUTO_INCREMENT`
-* **注意**: InnoDB 以外では外部キーが無効
+### 変更前の例
+
+```sql
+-- PostgreSQL版
+CREATE SEQUENCE SQ_MEMBER_1 START 1;
+CREATE TABLE MEMBER (
+  CUSTOMER_NO SERIAL PRIMARY KEY,
+  ...
+);
+```
+
+### 変更後の例
+
+```sql
+-- MySQL版
+CREATE TABLE MEMBER (
+  CUSTOMER_NO INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  ...
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+```
+
+### 変更ポイント・目的
+
+1. **シーケンス（`CREATE SEQUENCE`）の削除**
+
+   * MySQL はシーケンス機能なし
+2. **`SERIAL` → `AUTO_INCREMENT`**
+
+   * PostgreSQL の `SERIAL` 型は MySQL では使えない
+3. **ストレージエンジンと文字セット指定**
+
+   * InnoDB で外部キー制約をサポート
+   * `utf8mb4` で多バイト文字・絵文字対応
+
+### 具体的手順
+
+1. ファイル冒頭〜中盤にある `CREATE SEQUENCE` 文をすべて削除
+2. 各テーブルの主キー列定義を探す
+
+   * 例：`CUSTOMER_NO SERIAL` → `CUSTOMER_NO INT NOT NULL AUTO_INCREMENT`
+3. テーブル定義の最後に以下を追加
+
+   ```sql
+   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+   ```
+4. 保存後、MySQL CLI 上で `DESCRIBE MEMBER;` などで確認
+
+### 注意点
+
+* `AUTO_INCREMENT` は「NOT NULL」かつ「PRIMARY KEY」または「UNIQUE」制約が必要
+* 他テーブルから外部キーを張る場合は、InnoDB エンジン設定を忘れない
 
 ---
 
 ## 4.3 データ投入スクリプト（INSERT 系）
 
-| ファイル                              | 変更要否 | 備考                         |
-| --------------------------------- | ---- | -------------------------- |
-| 00200\_insert\_fixed\_value.sql   | ×    | 固定値 INSERT のみ              |
-| 00210\_insert\_route.sql          | ×    | 固定値 INSERT のみ              |
-| 00220\_insert\_flight\_master.sql | ×    | 固定値 INSERT のみ              |
-| 00230\_insert\_member.sql         | ○    | `localtimestamp` → `NOW()` |
+### 対象ファイル
+
+* `00200_insert_fixed_value.sql`
+* `00210_insert_route.sql`
+* `00220_insert_flight_master.sql`
+* `00230_insert_member.sql`
+
+### 変更前・変更後の比較
+
+ほとんどは変更不要。唯一、`00230_insert_member.sql` だけ以下のように置き換える。
 
 ```diff
 --- a/00230_insert_member.sql
@@ -209,73 +291,187 @@ Spring → Tomcat → Maven の順で MySQL 用に切り替える。
 + INSERT INTO MEMBER_LOGIN (..., NOW(), FALSE);
 ```
 
-* **意図**: MySQL の現在時刻取得関数に合わせる
+### 変更ポイント・目的
+
+* **`localtimestamp` → `NOW()`**
+
+  * MySQL で現在日時を取得する関数
+* **Boolean リテラル**
+
+  * `FALSE` は MySQL でもそのまま利用可
+
+### 具体的手順
+
+1. `grep -R "localtimestamp" -n .` で行番号を特定
+2. 上記 diff のとおり `NOW()` へ置換
+3. 他の INSERT ファイルに同様の関数利用がないか確認
 
 ---
 
-## 4.4 ストアドプロシージャ化が必要なスクリプト
+## 4.4 ループ／関数スクリプトのプロシージャ化
 
-### 4.4.1 `00240_insert_peak_time.sql`
+### 対象ファイル
+
+* `00240_insert_peak_time.sql`
+* `00250_insert_flight.sql`
+
+### 変更前の例（PostgreSQL）
+
+```sql
+-- PL/pgSQL 関数
+CREATE FUNCTION C_FLIGHT() RETURNS VOID AS $$
+BEGIN
+  FOR i IN 0..6 LOOP
+    INSERT INTO FLIGHT(...);
+  END LOOP;
+END;
+$$ LANGUAGE plpgsql;
+SELECT C_FLIGHT();
+```
+
+### 変更後の例（MySQL）
 
 ```sql
 DELIMITER $$
-CREATE PROCEDURE C_PEAK_TIME()
+CREATE PROCEDURE C_FLIGHT()
 BEGIN
   DECLARE i INT DEFAULT 0;
-  DECLARE yr INT DEFAULT YEAR(CURRENT_TIMESTAMP());
-  WHILE i < 2 DO
-    INSERT INTO PEAK_TIME
-      (PEAK_TIME_CD, PEAK_START_DATE, PEAK_END_DATE, MULTIPLICATION_RATIO)
-    VALUES
-      (CONCAT('PT', yr),
-       STR_TO_DATE(CONCAT(yr,'/03/19'), '%Y/%m/%d'),
-       STR_TO_DATE(CONCAT(yr,'/03/25'), '%Y/%m/%d'),
-       125);
-    SET yr = YEAR(DATE_ADD(CONCAT(yr,'-01-01'), INTERVAL 1 YEAR));
+  WHILE i < 7 DO
+    INSERT INTO FLIGHT(...);
     SET i = i + 1;
   END WHILE;
 END$$
 DELIMITER ;
 
-CALL C_PEAK_TIME();
-DROP PROCEDURE C_PEAK_TIME();
+CALL C_FLIGHT();
+DROP PROCEDURE C_FLIGHT;
 ```
 
-### 4.4.2 `00250_insert_flight.sql`
+### 変更ポイント・目的
 
-上記同様に `current_date`→`CURRENT_DATE()`、`+1`→`DATE_ADD(... INTERVAL 1 DAY)`、`CREATE PROCEDURE C_FLIGHT()` 化
+1. **`CREATE FUNCTION … LANGUAGE plpgsql` → `CREATE PROCEDURE`**
+2. **`FOR` ループ → `WHILE` ループ**
+3. **`current_date` → `CURRENT_DATE()`**
+4. **文字列連結：`||` → `CONCAT()`**
+
+### 具体的手順
+
+1. ファイル内の `CREATE FUNCTION` ～ `$$ LANGUAGE plpgsql;` を全削除
+2. `DELIMITER $$` 〜 `END$$` でプロシージャ定義を追加
+3. `FOR` → `WHILE`、`||` → `CONCAT()`、`current_date` → `CURRENT_DATE()` をすべて置換
+4. ファイル末尾に `CALL …;` と `DROP PROCEDURE …;` を追加
+
+### 注意点
+
+* Maven の `sql-maven-plugin` はデフォルトで `;` を区切りとするため、
+
+  * `delimiter` オプションを `$$` に設定するか
+  * 手動投入では MySQL CLI から実行
 
 ---
 
 # 5. SQL 実行とエラー対処
 
+PostgreSQL 版から変換した SQL スクリプトを MySQL 上で一括実行し、万一のエラー発生時に速やかに原因を特定・対処する手順を示す。
+
 ---
 
-## 5.1 実行＆ログ確認
+## 5.1 実行コマンド
 
 ```bash
 cd atrs-initdb
-mvn clean sql:execute -P integration-test-mysql 2>&1 | tee migrate.log
-grep '\[ERROR\]' migrate.log
-```
+mvn clean sql:execute -P integration-test-mysql
+````
 
-* **`BUILD SUCCESS`** が出れば正常終了
-* **\[ERROR]** 行を要調査
+* **`clean`**
+  既存の `target/` 以下成果物を削除し、前回実行の残留定義をクリア
+* **`sql:execute`**
+  `sql-maven-plugin` が以下の順序でスクリプトを実行
+
+  1. `00000_drop_all_tables.sql`
+  2. `00100_create_all_tables.sql`
+  3. `00200_…` ～ `00250_…` まで
+* **`-P integration-test-mysql`**
+  MySQL 用プロファイル（接続情報・スクリプトフォルダ）を明示的に指定
 
 ---
 
-## 5.2 外部キー制約チェックの一時無効化
+## 5.2 ログ確認とフィルタリング
+
+1. **ログ全体をファイルに保存**
+
+   ```bash
+   mvn clean sql:execute -P integration-test-mysql 2>&1 | tee migrate.log
+   ```
+2. **エラー行だけ抽出**
+
+   ```bash
+   grep '\[ERROR\]' migrate.log
+   ```
+3. **成功判定**
+
+   * 最終行に `BUILD SUCCESS` があればスクリプトはすべて正常終了
+   * 逆に `BUILD FAILURE` や `exit status` が出ていれば要調査
+
+---
+
+## 5.3 よくあるエラーと対処
+
+| エラー種類              | 原因                                           | 対処例                                                                 |
+| ------------------ | -------------------------------------------- | ------------------------------------------------------------------- |
+| ① 文法エラー            | 変換漏れ：`CASCADE` が残存、`CREATE SEQUENCE` 文の未削除など | エラーログのファイル名・行番号を確認し、該当 SQL を修正 → 再実行                                |
+| ② 主キー重複（Duplicate） | `AUTO_INCREMENT` 未設定、再実行時に残データがある            | DDL スクリプトで `AUTO_INCREMENT` を付与／残レコードを削除                            |
+| ③ 外部キー制約違反         | 子テーブル削除前に親テーブルが消されようとした                      | セクション5.4の手順で制約チェックを一時オフ or DROP順序を子→親に変更                            |
+| ④ 接続エラー            | プロファイル設定ミス：JDBC URL／認証情報が不正                  | `atrs-infra.properties` の `database.url`、`username`、`password` を再確認 |
+| ⑤ タイムアウト           | 大量データ INSERT 時のスロークエリ                        | `SET SESSION wait_timeout` の延長、またはスクリプトを分割して少量ずつ実行                  |
+
+---
+
+## 5.4 外部キー制約チェックの一時無効化
+
+DDL 実行時の依存制約エラーを防ぐため、以下を実行。
 
 ```sql
+-- MySQL コンソールまたは SQL スクリプト冒頭で
 SET FOREIGN_KEY_CHECKS = 0;
--- Maven 実行 or 手動投入
+
+-- ここで mvn sql:execute を実行してもよい
+-- あるいは 00000_*.sql の先頭にこの一行を追加
+
+-- スクリプト実行後
 SET FOREIGN_KEY_CHECKS = 1;
 ```
 
-* **意図**: 依存制約エラーを回避
-* **注意**: 最後に必ず `= 1` に戻す
+* **意図**
+  外部キー制約チェックをオフにすることで、親子テーブルの削除／作成順序に依存せずスムーズに適用
+* **注意**
+
+  * 必ず最後に `= 1` に戻す
+  * チェックオフ中はデータ不整合が生じうるため、本番環境では慎重に利用
 
 ---
+
+## 5.5 再実行安全性とロールバック
+
+* **再実行安全性**
+
+  * すべての `CREATE`／`DROP` に `IF EXISTS`／`IF NOT EXISTS` を付与
+  * 何度実行しても同じ結果になることを確認
+
+* **ロールバック計画**
+
+  * 途中失敗時は、以下コマンドでスキーマをまっさらな状態に戻せる
+
+    ```bash
+    cd atrs-initdb
+    mvn clean sql:execute -P integration-test-mysql
+    ```
+
+    （再実行安全性が担保されていれば初期状態に復帰）
+  * 重要な本番環境では、事前にダンプ取得・手動ロールバック手順を別途整備すること
+
+---
+
 
 # 6. 動作確認とテスト
 
