@@ -113,7 +113,7 @@ sudo sed -i "s/^#\(host\s\+all\s\+all\s\+127\.0\.0\.1\/32\s\+\)peer/\1md5/" /usr
 # host    all     all     127.0.0.1/32    md5
 ```
 
-
+---
 
 ## 7. ソースコード取得
 
@@ -183,7 +183,6 @@ sudo sed -i "s/^#\(host\s\+all\s\+all\s\+127\.0\.0\.1\/32\s\+\)peer/\1md5/" /usr
    +database.username=atrs_user
    +database.password=atrs_pass
    ```
-
 ---
 
 ## 9. スキーマ作成とテストデータ投入
@@ -208,7 +207,7 @@ sudo sed -i "s/^#\(host\s\+all\s\+all\s\+127\.0\.0\.1\/32\s\+\)peer/\1md5/" /usr
    sudo -u postgres psql -d atrs -c "SELECT COUNT(*) FROM MEMBER;"
    sudo -u postgres psql -d atrs -c "SELECT COUNT(*) FROM FLIGHT;"
    ```
-
+---
 
 ## 10. アプリケーションビルド
 
@@ -220,124 +219,112 @@ cd ~/workspace/atrs/atrs
 
 # テストスキップかつクリーンビルド
 mvn clean package -DskipTests
-</code></pre>
-<ul>
-<li>
-<p><code inline="">clean</code>：前回ビルド成果物を削除</p>
-</li>
-<li>
-<p><code inline="">package</code>：各モジュールをコンパイル・パッケージ</p>
-</li>
-<li>
-<p><code inline="">-DskipTests</code>：テストを飛ばしてビルド時間を短縮</p>
-</li>
-</ul>
-<h4>10.2 成果物確認</h4>
-<pre><code class="language-bash">ls atrs-web/target
+````
+
+* `clean`：前回ビルド成果物を削除
+* `package`：各モジュールをコンパイル・パッケージ
+* `-DskipTests`：テストを飛ばしてビルド時間を短縮
+
+### 10.2 成果物確認
+
+```bash
+ls atrs-web/target
 # → atrs-web-1.11.0.RELEASE.war が出力されること
-</code></pre>
-<ul>
-<li>
-<p>WAR ファイルが生成されていれば成功</p>
-</li>
-<li>
-<p>見当たらない場合は Maven ログの <code inline="">ERROR</code> を確認</p>
-</li>
-</ul>
-<hr>
-<h3>11. Tomcat へのデプロイ</h3>
-<h4>11.1 既存アプリ停止＆削除</h4>
-<pre><code class="language-bash">sudo systemctl stop tomcat10
+```
+
+* WAR ファイルが生成されていれば成功
+* 見当たらない場合は Maven ログの `ERROR` を確認
+
+---
+
+## 11. Tomcat へのデプロイ
+
+### 11.1 既存アプリ停止＆削除
+
+```bash
+sudo systemctl stop tomcat10
 sudo rm -rf /var/lib/tomcat10/webapps/atrs*
-</code></pre>
-<ul>
-<li>
-<p>古い WAR と展開済みディレクトリを完全にクリア</p>
-</li>
-</ul>
-<h4>11.2 WAR 配置</h4>
-<pre><code class="language-bash">sudo cp ~/workspace/atrs/atrs-web/target/atrs-web-1.11.0.RELEASE.war \
+```
+
+* 古い WAR と展開済みディレクトリを完全にクリア
+
+### 11.2 WAR 配置
+
+```bash
+sudo cp ~/workspace/atrs/atrs-web/target/atrs-web-1.11.0.RELEASE.war \
          /var/lib/tomcat10/webapps/atrs.war
-</code></pre>
-<ul>
-<li>
-<p>配置後、Tomcat が自動で WAR を展開</p>
-</li>
-</ul>
-<h4>11.3 Tomcat 起動＆状態確認</h4>
-<pre><code class="language-bash">sudo systemctl start tomcat10
+```
+
+* 配置後、Tomcat が自動で WAR を展開
+
+### 11.3 Tomcat 起動＆状態確認
+
+```bash
+sudo systemctl start tomcat10
 sudo systemctl status tomcat10
-</code></pre>
-<ul>
-<li>
-<p><code inline="">active (running)</code> が表示されれば起動成功</p>
-</li>
-</ul>
-<h4>11.4 デプロイログ確認</h4>
-<pre><code class="language-bash"># リアルタイムログ監視
+```
+
+* `active (running)` が表示されれば起動成功
+
+### 11.4 デプロイログ確認
+
+```bash
+# リアルタイムログ監視
 sudo journalctl -u tomcat10 -f --since "1 minute ago"
 
 # Catalina.out の最新ログを確認
 sudo tail -n 50 /var/log/tomcat10/catalina.out
-</code></pre>
-<ul>
-<li>
-<p><code inline="">ServletRegistrationBean</code> の INFO が出力されていること</p>
-</li>
-<li>
-<p><code inline="">ERROR</code> や <code inline="">SEVERE</code> 行がないか要チェック</p>
-</li>
-</ul>
-<hr>
-<h3>12. 起動確認</h3>
-<h4>12.1 ブラウザからアクセス</h4>
-<pre><code>http://&lt;サーバーIP&gt;:8080/atrs/
-</code></pre>
-<ul>
-<li>
-<p>トップページが正常に表示されること</p>
-</li>
-</ul>
-<h4>12.2 基本機能テスト</h4>
+```
 
-No. | 操作 | 期待結果
--- | -- | --
-1 | 会員登録 | 登録完了メッセージが表示
-2 | ログイン | ユーザー名が画面上部に表示
-3 | 空席照会 | 検索結果がリスト表示
-4 | フライト選択 → 予約確定 | 「予約が完了しました」と表示
-5 | マイページ | 予約一覧が正しく表示
+* `ServletRegistrationBean` の INFO が出力されていること
+* `ERROR` や `SEVERE` 行がないか要チェック
 
+---
 
-<h4>12.3 データベースチェック</h4>
-<pre><code class="language-bash"># 最新会員を確認
+## 12. 起動確認
+
+### 12.1 ブラウザからアクセス
+
+```
+http://<サーバーIP>:8080/atrs/
+```
+
+* トップページが正常に表示されること
+
+#### 12.2 基本機能テスト
+
+| No. | 操作            | 期待結果           |
+| --- | ------------- | -------------- |
+| 1   | 会員登録          | 登録完了メッセージが表示   |
+| 2   | ログイン          | ユーザー名が画面上部に表示  |
+| 3   | 空席照会          | 検索結果がリスト表示     |
+| 4   | フライト選択 → 予約確定 | 「予約が完了しました」と表示 |
+| 5   | マイページ         | 予約一覧が正しく表示     |
+
+### 12.3 データベースチェック
+
+```bash
+# 最新会員を確認
 sudo -u postgres psql -d atrs -c \
   "SELECT customer_no, kanji_family_name FROM MEMBER ORDER BY customer_no DESC LIMIT 1;"
 
 # 予約テーブル確認
 sudo -u postgres psql -d atrs -c \
-  "SELECT * FROM RESERVATION WHERE customer_no = '&lt;顧客No&gt;';"
-</code></pre>
-<ul>
-<li>
-<p>MEMBER テーブルにレコードが存在</p>
-</li>
-<li>
-<p>RESERVATION / RESERVE_FLIGHT にデータが入っている</p>
-</li>
-</ul>
-<h4>12.4 ログ最終確認</h4>
-<pre><code class="language-bash"># Tomcat に例外がないか
+  "SELECT * FROM RESERVATION WHERE customer_no = '<顧客No>';"
+```
+
+* MEMBER テーブルにレコードが存在
+* RESERVATION / RESERVE\_FLIGHT にデータが入っている
+
+### 12.4 ログ最終確認
+
+```bash
+# Tomcat に例外がないか
 sudo grep -i exception /var/log/tomcat10/catalina.out
 
 # PostgreSQL にエラーがないか
 sudo grep -i error /var/log/postgresql/postgresql-17.5-main.log
-</code></pre>
-<ul>
-<li>
-<p>両ログとも致命的なエラー／例外が出ていなければ完了</p>
-</li>
-</ul>
-<pre><code></code></pre></body></html><!--EndFragment-->
-</body>
-</html>
+```
+
+* 両ログとも致命的なエラー／例外が出ていなければ完了
+
