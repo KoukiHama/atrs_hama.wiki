@@ -239,6 +239,220 @@ EOSQL
 +database.password=atrs_pass
 ```
 
+
+## 8. スキーマ作成とテストデータ投入
+
+ATRS のテーブル定義（DDL）およびテストデータ（DML）をまとめて投入する。Maven の `sql-maven-plugin` を使用し、PostgreSQL 用プロファイルで実行する。
+
 ---
+
+### 8.1 スクリプト実行
+
+```bash
+cd atrs-initdb
+
+# 既存テーブルを削除し、新規に作成 → テストデータ投入まで一括実行
+mvn clean sql:execute -P integration-test-postgres
+````
+
+* **clean**：前回の成果物を削除
+* **sql\:execute**：
+
+  1. `00000_drop_all_tables.sql` → 既存テーブル削除
+  2. `00100_create_all_tables.sql` → テーブル定義
+  3. `002xx_*.sql` → テストデータ投入
+
+---
+
+### 8.2 実行結果確認
+
+```bash
+# 成功メッセージ確認
+grep "BUILD SUCCESS" target/migrate.log
+
+# 主なテーブル一覧を確認
+sudo -u postgres psql -d atrs -c "\dt"
+
+# テストデータ件数を確認
+sudo -u postgres psql -d atrs -c "SELECT COUNT(*) FROM MEMBER;"
+sudo -u postgres psql -d atrs -c "SELECT COUNT(*) FROM FLIGHT;"
+```
+
+* `\dt`：データベース内のテーブル一覧
+* `SELECT COUNT(*)`：テストデータが想定件数投入されているかチェック
+
+---
+
+## 9. アプリケーションビルド
+
+ATRS の各モジュールをコンパイルし、最終的な WAR を生成する手順。
+
+---
+
+### 9.1 ビルドコマンド実行
+
+```bash
+# プロジェクトルートに移動
+cd ~/workspace/atrs/atrs
+
+# テストをスキップして高速ビルド
+mvn clean package -DskipTests
+````
+
+* **clean**：前回ビルド結果を消去
+* **package**：`pom.xml` 定義に基づき各モジュールをコンパイル・パッケージ
+* **-DskipTests**：テスト実行をスキップし、ビルド時間を短縮
+
+---
+
+### 9.2 ビルド成果物の確認
+
+```bash
+# Web モジュールのターゲットディレクトリを確認
+ls atrs-web/target
+```
+
+期待される出力例：
+
+```
+atrs-web-1.11.0.RELEASE.war
+```
+
+* `atrs-web/target/atrs-web-1.11.0.RELEASE.war` が生成されていれば成功
+* 生成されない場合は、Maven ログ中の ERROR を確認し、依存設定やソースの整合性を見直す
+
+---
+
+## 10. Tomcat へのデプロイ
+
+ATRS WAR を Tomcat10 に配置し、アプリを起動する手順。
+
+---
+
+### 10.1 既存アプリの停止・削除
+
+```bash
+# Tomcat サービス停止
+sudo systemctl stop tomcat10
+
+# 既存の ATRS アプリ・ワーニング削除
+sudo rm -rf /var/lib/tomcat10/webapps/atrs*
+````
+
+* `/var/lib/tomcat10/webapps/` にある `atrs` 関連の古い WAR／展開ディレクトリを全て削除。
+
+---
+
+### 10.2 WAR の配置
+
+```bash
+# ビルド済み WAR をコピーして atrs.war にリネーム
+sudo cp ~/workspace/atrs/atrs-web/target/atrs-web-1.11.0.RELEASE.war \
+         /var/lib/tomcat10/webapps/atrs.war
+```
+
+* Tomcat は起動時に `atrs.war` を自動展開し、`atrs/` コンテキストを生成。
+
+---
+
+### 10.3 Tomcat の起動
+
+```bash
+# Tomcat サービス起動
+sudo systemctl start tomcat10
+
+# 起動状態を確認
+sudo systemctl status tomcat10
+```
+
+* `active (running)` が表示されれば起動成功。
+
+---
+
+### 10.4 デプロイログ確認
+
+```bash
+# journalctl でリアルタイムログ
+sudo journalctl -u tomcat10 -f --since "1 minute ago"
+
+# Tomcat 標準ログファイル確認
+sudo tail -n 50 /var/log/tomcat10/catalina.out
+```
+
+* **注意**
+
+  * ログに `INFO  o.s.b.w.servlet.ServletRegistrationBean : Mapping servlet ...` と出ればデプロイ完了
+  * `ERROR` や `SEVERE` が出ていないか重点チェック
+
+---
+
+## 11. 起動確認
+
+Tomcat にデプロイした ATRS が正しく起動・動作しているかを確認する。
+
+---
+
+### 11.1 ブラウザからアクセス
+
+1. Web ブラウザで以下 URL にアクセス  
+```
+
+http\://<サーバーIP>:8080/atrs/
+
+````
+2. トップページが表示されることを確認  
+- メニューやロゴが崩れていないか  
+- 「ログイン」「会員登録」リンクが表示されるか  
+
+---
+
+### 11.2 基本機能の動作確認
+
+以下の一連操作を行い、エラーが発生しないことを確認する。
+
+| No. | 操作                      | 期待結果                                             |
+|-----|---------------------------|------------------------------------------------------|
+| 1   | 会員登録画面へ遷移        | フォームが表示される                                 |
+| 2   | 新規会員を登録（適当な値） | 登録完了メッセージが表示される                       |
+| 3   | ログイン                  | ユーザー名が画面上部に表示される                     |
+| 4   | 空席照会                  | 出発地・到着地を選んで検索 → 運賃表がリスト表示される |
+| 5   | フライト選択 → 予約確定   | 予約確認画面に遷移し「予約が完了しました」と表示      |
+| 6   | マイページへ遷移          | 自分の予約一覧が表示される                           |
+
+---
+
+### 11.3 データベース状態のチェック
+
+```bash
+# 登録した顧客情報を確認
+sudo -u postgres psql -d atrs -c "SELECT customer_no, kanji_family_name FROM MEMBER ORDER BY customer_no DESC LIMIT 1;"
+
+# 予約情報を確認
+sudo -u postgres psql -d atrs -c "SELECT * FROM RESERVATION WHERE customer_no = '<登録した顧客No.'>;"
+````
+
+* `MEMBER` テーブルに登録したレコードが存在
+* `RESERVATION`, `RESERVE_FLIGHT` に予約データが入っている
+
+---
+
+### 11.4 ログの最終確認
+
+```bash
+# Tomcat ログに例外が出ていないか
+sudo grep -i exception /var/log/tomcat10/catalina.out
+
+# PostgreSQL ログにエラーが出ていないか
+sudo grep -i error /var/log/postgresql/postgresql-17.5-main.log
+```
+
+* いずれにも赤字エラー・例外スタックトレースが含まれないこと
+
+---
+
+以上で ATRS の起動・基本動作確認は完了です。
+問題がなければ運用環境への展開準備を進めてください。
+
+
 
 
