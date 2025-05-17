@@ -1,6 +1,3 @@
-
-
-
 以下では、Ubuntu 22.04 LTS 上に ATRS（Airline Ticket Reservation System）を構築し、Web ブラウザから利用可能な状態まで導入する手順をまとめています。
 
 ---
