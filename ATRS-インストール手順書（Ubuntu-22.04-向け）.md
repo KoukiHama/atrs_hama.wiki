@@ -63,7 +63,7 @@ sudo systemctl enable --now tomcat10
 
 ATRS が利用する PostgreSQL **17.5** をソースからビルドし、サービス化して自動起動・基本設定を行う。
 
-#### 5.2.1 ビルドに必要なパッケージをインストール
+#### 5.1.1 ビルドに必要なパッケージをインストール
 
 ```bash
 sudo apt update
@@ -78,7 +78,7 @@ sudo apt install -y \
   libssl-dev
 ````
 
-#### 5.2.2 ソースコード取得とビルド
+#### 5.1.2 ソースコード取得とビルド
 
 ```bash
 cd /usr/local/src
@@ -93,7 +93,7 @@ sudo make -j"$(nproc)"
 sudo make install
 ```
 
-#### 5.2.3 データディレクトリ初期化とユーザー準備
+#### 5.1.3 データディレクトリ初期化とユーザー準備
 
 ```bash
 sudo useradd -m postgres
@@ -106,7 +106,7 @@ sudo -u postgres /usr/local/pgsql/17.5/bin/initdb \
   -D /usr/local/pgsql/17.5/data
 ```
 
-#### 5.2.4 systemd サービス登録と起動
+#### 5.1.4 systemd サービス登録と起動
 
 ```bash
 cat << 'EOF' | sudo tee /etc/systemd/system/postgresql-17.5.service
@@ -130,7 +130,7 @@ sudo systemctl enable --now postgresql-17.5
 sudo systemctl status postgresql-17.5
 ```
 
-#### 5.2.5 接続確認と初期設定
+#### 5.1.5 接続確認と初期設定
 
 ```bash
 # 接続＆バージョン確認
@@ -203,5 +203,42 @@ git rev-parse HEAD
 * `git status` で「On branch 1.11.0.RELEASE」が出ること
 * `git rev-parse HEAD` のコミットハッシュを控えておく
 
+
+## 7. データベース設定
+
+ATRS 用に PostgreSQL をセットアップし、アプリケーションが利用する DB／ユーザーを作成、Spring の接続設定を反映する。
+
+---
+
+### 7.1 PostgreSQL 初期ユーザー／DB 作成
+
+```bash
+sudo -u postgres psql << 'EOSQL'
+-- ATRS 用データベースを UTF8 で作成（存在しない場合のみ）
+CREATE DATABASE IF NOT EXISTS atrs WITH ENCODING='UTF8';
+
+-- 接続用ユーザー作成／権限付与
+CREATE USER IF NOT EXISTS atrs_user WITH PASSWORD 'atrs_pass';
+GRANT ALL PRIVILEGES ON DATABASE atrs TO atrs_user;
+EOSQL
+````
+
+---
+
+### 7.2 Spring DataSource 設定反映
+
+```diff
+--- atrs-env/src/main/resources/META-INF/spring/atrs-infra.properties.orig
++++ atrs-env/src/main/resources/META-INF/spring/atrs-infra.properties
+@@
+-database.url=jdbc:postgresql://127.0.0.1:5432/atrs
+-database.username=postgres
+-database.password=postgres
++database.url=jdbc:postgresql://127.0.0.1:5432/atrs
++database.username=atrs_user
++database.password=atrs_pass
+```
+
+---
 
 
