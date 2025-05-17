@@ -731,3 +731,63 @@ mysql -u root -e "ALTER USER 'root'@'localhost' IDENTIFIED BY 'root'; FLUSH PRIV
 以上でソースビルドによる MySQL ネイティブインストールは完了。
 
 
+## 8. オマケ：MariaDB への変更点
+
+MySQL 用手順から以下のみ差し替えてください。その他の設定や SQL 変換は MySQL と同様に動作します。
+
+---
+
+### 8.1 Spring プロパティ
+
+```diff
+--- a/atrs-infra.properties
++++ b/atrs-infra.properties
+@@
+-database.url=jdbc:mysql://localhost:3306/atrs?useSSL=false&serverTimezone=UTC&characterEncoding=UTF-8
++database.url=jdbc:mariadb://localhost:3306/atrs?useSSL=false&serverTimezone=UTC&characterEncoding=UTF-8
+
+-database.driverClassName=com.mysql.cj.jdbc.Driver
++database.driverClassName=org.mariadb.jdbc.Driver
+````
+
+---
+
+### 8.2 Tomcat JNDI リソース
+
+```diff
+--- a/$CATALINA_HOME/conf/Catalina/localhost/atrs.xml
++++ b/$CATALINA_HOME/conf/Catalina/localhost/atrs.xml
+@@
+-      driverClassName="com.mysql.cj.jdbc.Driver"
+-      url="jdbc:mysql://dbhost:3306/atrs?useSSL=false&amp;serverTimezone=UTC&amp;characterEncoding=UTF-8"
++      driverClassName="org.mariadb.jdbc.Driver"
++      url="jdbc:mariadb://dbhost:3306/atrs?useSSL=false&amp;serverTimezone=UTC&amp;characterEncoding=UTF-8"
+```
+
+---
+
+### 8.3 Maven POM プロファイル
+
+```diff
+--- a/atrs-initdb/pom.xml
++++ b/atrs-initdb/pom.xml
+@@
+-  <id>integration-test-mysql</id>
++  <id>integration-test-mariadb</id>  <!-- 任意で名称変更 -->
+
+@@
+-     <db.groupId>com.mysql</db.groupId>
+-     <db.artifactId>mysql-connector-j</db.artifactId>
+-     <db.version>8.0.33</db.version>
++     <db.groupId>org.mariadb.jdbc</db.groupId>
++     <db.artifactId>mariadb-java-client</db.artifactId>
++     <db.version>最新バージョン</db.version>
+```
+
+---
+
+### 8.4 SQL スクリプト
+
+MySQL と同じ `AUTO_INCREMENT`・`DROP … CASCADE` 削除・日付関数置換で動作します。特別な SQL 変更は不要です。
+
+
