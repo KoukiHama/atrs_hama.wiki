@@ -481,10 +481,11 @@ SQL スクリプト適用後およびアプリケーションデプロイ後に�
 ## 6.1 スキーマ＆テストデータ投入確認
 
 1. **SQL 実行結果の最終判定**  
+
    ```bash
    cd atrs-initdb
    mvn clean sql:execute -P integration-test-mysql
-````
+　　```
 
 * `BUILD SUCCESS` が出力されることを確認
 * `migrate.log` に `[ERROR]` が含まれていないことを grep でチェック
@@ -530,6 +531,7 @@ SQL スクリプト適用後およびアプリケーションデプロイ後に�
    ```bash
    sudo tail -n 50 /var/log/tomcat10/catalina.out
    ```
+
 3. **JNDI DataSource 接続確認**
 
    * Tomcat 管理画面（`/manager/html`）で DataSource 情報を表示し、ステータスが `OK` であること
@@ -596,84 +598,122 @@ SQL スクリプト適用後およびアプリケーションデプロイ後に�
 
 ---
 
-### 6.x よくある落とし穴
+# 7. 付録：MySQL ネイティブインストール（ソースビルド）
 
-* **WAR のキャッシュ**:
-
-  * 旧バージョンが残っていると混在起動してテストに失敗
-* **プロパティ読み込み**:
-
-  * `-Dspring.profiles.active` の指定漏れでデフォルト（PostgreSQL）が使われる
-* **文字化け**:
-
-  * MySQL コネクション文字コード設定が漏れていると日本語が文字化け
-
-
+APT パッケージではなく MySQL 8.0.33 をソースからビルド＆インストールする手順。  
+ATRS を稼働させる MySQL 環境をパッケージに依存せずに再現したい場合に利用。
 
 ---
 
-## 7.1 必要パッケージインストール
+## 7.1 ビルドに必要なパッケージインストール
 
 ```bash
 sudo apt update
 sudo apt install -y \
-  build-essential cmake libncurses5-dev libssl-dev bison zlib1g-dev \
-  openjdk-17-jdk maven git tomcat10
-```
+  build-essential \
+  cmake \
+  libncurses5-dev \
+  libssl-dev \
+  bison \
+  zlib1g-dev \
+  libaio-dev
+````
+
+* **build-essential**: GCC/G++ や make など基本ツール
+* **cmake**: MySQL のビルド構成を生成
+* **libncurses5-dev**: MySQL CLI ツール依存
+* **libssl-dev, zlib1g-dev**: SSL／圧縮対応
+* **bison**: SQL パーサ生成用
+* **libaio-dev**: 非同期 I/O サポート
+
+> **ポイント**: 依存パッケージが欠けると CMake 構成でエラーになるため、必ず先に全てインストールする。
 
 ---
 
-## 7.2 ソース取得→ビルド→インストール
+## 7.2 ソースコード取得と展開
 
 ```bash
 cd /usr/local/src
-wget https://dev.mysql.com/get/Downloads/MySQL-8.0/mysql-8.0.33.tar.gz
-tar zxvf mysql-8.0.33.tar.gz
+sudo wget https://dev.mysql.com/get/Downloads/MySQL-8.0/mysql-8.0.33.tar.gz
+sudo tar zxvf mysql-8.0.33.tar.gz
 cd mysql-8.0.33
+```
+
+* **/usr/local/src** にソースを格納
+* バージョン番号は必要に応じて変更
+
+> **ポイント**: 権限のあるディレクトリで作業しないと later steps のインストールで権限エラーになる。
+
+---
+
+## 7.3 コンパイルとインストール
+
+```bash
 mkdir build && cd build
 cmake .. \
   -DCMAKE_INSTALL_PREFIX=/usr/local/mysql \
   -DWITH_SSL=system \
   -DWITH_ZLIB=system \
-  -DMYSQL_UNIX_ADDR=/var/run/mysqld/mysqld.sock
+  -DWITH_NUMA=0
 make -j$(nproc)
 sudo make install
 ```
 
+* **CMAKE\_INSTALL\_PREFIX**: インストール先パス
+* **WITH\_SSL/ZLIB**: システムライブラリを利用
+* **WITH\_NUMA=0**: NUMA 対応を無効化（不要なエラー回避）
+
+> **ポイント**: `-j$(nproc)` で並列ビルド、環境によっては `-j4` など適宜調整。
+
 ---
 
-## 7.3 ディレクトリ・ユーザー設定
+## 7.4 ディレクトリ・ユーザー設定
 
 ```bash
-sudo groupadd mysql    || true
-sudo useradd -r -g mysql mysql || true
+sudo groupadd mysql      || true
+sudo useradd -r -g mysql -s /bin/false mysql || true
 sudo mkdir -p /usr/local/mysql/data /var/run/mysqld
 sudo chown -R mysql:mysql /usr/local/mysql /var/run/mysqld
 ```
 
+* **mysql ユーザー**: システムユーザーとしてログイン権限なし
+* **データディレクトリ**: `/usr/local/mysql/data`
+* **ソケットディレクトリ**: `/var/run/mysqld`
+
+> **ポイント**: 所有者／グループ設定を誤ると mysqld 起動時にデータディレクトリへアクセスできず致命エラー。
+
 ---
 
-## 7.4 初期化
+## 7.5 初期化・サービス登録・起動
 
 ```bash
+# 7.5.1 データディレクトリ初期化（パスワードなし root）
 sudo /usr/local/mysql/bin/mysqld \
   --initialize-insecure \
-  --user=mysql \
   --basedir=/usr/local/mysql \
-  --datadir=/usr/local/mysql/data
-```
+  --datadir=/usr/local/mysql/data \
+  --user=mysql
 
----
-
-## 7.5 サービス登録＆起動
-
-```bash
+# 7.5.2 SysV スクリプト登録
 sudo cp /usr/local/mysql/support-files/mysql.server /etc/init.d/mysql
+
+# 7.5.3 systemd 再読み込み＆自動起動設定
 sudo systemctl daemon-reload
 sudo systemctl enable mysql
 sudo systemctl start mysql
+
+# 7.5.4 root パスワード設定（任意）
+mysql -u root -e "ALTER USER 'root'@'localhost' IDENTIFIED BY 'root'; FLUSH PRIVILEGES;"
 ```
+
+* **--initialize-insecure**: 最初の root パスワードを設定せずに起動
+* **mysql.server**: SysV 互換スクリプトを systemd で管理
+* **ALTER USER**: 初期 root パスワード設定
+
+> **ポイント**: `initialize-insecure` はセキュリティリスクにつながるため、必ず本番前に secure\_installation や強力なパスワード設定を実施。
 
 ---
 
-以上。これで「ATRS を Ubuntu→MySQL（ソースビルド）環境で初期構築」から「デプロイ＆動作確認」まで一貫して完了する。
+以上でソースビルドによる MySQL ネイティブインストールは完了。
+手順 3～6 の「SQL スクリプト変換」「SQL 実行～動作確認」に戻ってください。
+
