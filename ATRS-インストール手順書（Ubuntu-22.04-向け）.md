@@ -115,11 +115,11 @@ sudo sed -i "s/^#\(host\s\+all\s\+all\s\+127\.0\.0\.1\/32\s\+\)peer/\1md5/" /usr
 
 1. **作業ディレクトリ準備**  
 
-　　```bash
-   cd ~
+   ```bash
+   cd 
    mkdir -p workspace/atrs
    cd workspace/atrs
-　　```
+   ```
 
 2. **リポジトリクローン**
 
