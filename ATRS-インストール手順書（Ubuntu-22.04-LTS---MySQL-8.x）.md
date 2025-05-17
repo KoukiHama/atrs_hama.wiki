@@ -472,56 +472,143 @@ SET FOREIGN_KEY_CHECKS = 1;
 
 ---
 
-
 # 6. 動作確認とテスト
 
----
-
-## 6.1 スキーマ＆データ確認
-
-* `SHOW TABLES;`
-* `SELECT COUNT(*) FROM MEMBER;` など
+SQL スクリプト適用後およびアプリケーションデプロイ後に、ATRS が MySQL 上で正しく動作していることを確認する手順を示す。
 
 ---
 
-## 6.2 ビルド＆デプロイ
+## 6.1 スキーマ＆テストデータ投入確認
 
-```bash
-mvn clean package -DskipTests
-cp target/atrs.war $CATALINA_HOME/webapps/
-systemctl restart tomcat10
-```
+1. **SQL 実行結果の最終判定**  
+   ```bash
+   cd atrs-initdb
+   mvn clean sql:execute -P integration-test-mysql
+````
+
+* `BUILD SUCCESS` が出力されることを確認
+* `migrate.log` に `[ERROR]` が含まれていないことを grep でチェック
+
+2. **テーブル一覧の確認**
+
+   ```sql
+   mysql -u root -p -e "USE atrs; SHOW TABLES;"
+   ```
+
+   * `MEMBER`, `MEMBER_LOGIN`, `FLIGHT`, `PEAK_TIME`, … が全て存在
+3. **データ件数の確認**
+
+   ```sql
+   mysql -u root -p -e "USE atrs; SELECT table_name, COUNT(*) FROM information_schema.tables t JOIN atrs.${table_name} GROUP BY table_name;"
+   ```
+
+   * 主なテーブルの件数が投入スクリプト通りであること
+
+---
+
+## 6.2 アプリケーションビルド＆デプロイ
+
+1. **アプリケーションビルド**
+
+   ```bash
+   cd <プロジェクトルート>
+   mvn clean package -DskipTests
+   ```
+
+   * 成功後、`target/atrs.war` が生成される
+2. **Tomcat へのデプロイ**
+
+   ```bash
+   sudo systemctl stop tomcat10
+   sudo rm -f /var/lib/tomcat10/webapps/atrs*
+   sudo cp target/atrs.war /var/lib/tomcat10/webapps/atrs.war
+   sudo systemctl start tomcat10
+   ```
+
+   * `catalina.out` ログにエラーが出ていないか確認
+
+   ```bash
+   sudo tail -n 50 /var/log/tomcat10/catalina.out
+   ```
+3. **JNDI DataSource 接続確認**
+
+   * Tomcat 管理画面（`/manager/html`）で DataSource 情報を表示し、ステータスが `OK` であること
 
 ---
 
 ## 6.3 UI 操作テスト
 
-1. 会員登録→ログイン
-2. 空席照会→予約
-3. DB レコード追加を確認
+ブラウザから主要機能を手動で操作し、期待どおり動作するか確認。
+
+1. **会員登録**
+
+   * `/atrs/member/register` にアクセス、フォーム入力→登録完了メッセージ
+2. **ログイン**
+
+   * `/atrs/login` で先ほどのユーザーでログイン、ユーザー名が画面に表示
+3. **空席照会**
+
+   * `/atrs/search` で日付・路線を指定→結果リストが表示
+4. **予約手続き**
+
+   * 検索結果から便を選択→予約確認→確定→成功メッセージ
+5. **DB 反映確認**
+
+   ```sql
+   mysql -u root -p -e "USE atrs; SELECT * FROM RESERVATION WHERE CUSTOMER_NO = '<登録した顧客番号>';"
+   ```
 
 ---
 
-## 6.4 自動テスト
+## 6.4 自動テスト実行
 
-```bash
-mvn test
-```
+1. **ユニットテスト／統合テスト**
 
-* **全テスト成功** を確認
+   ```bash
+   mvn test
+   ```
+
+   * 全てのテストが `SUCCESS` になること
+2. **テストプロファイル確認**
+
+   * `spring.profiles.active` が `mysql` プロファイルになっているか
+   * JDBC URL·ユーザー情報がテスト実行時にも正しく読み取られているか
 
 ---
 
-## 6.5 ログ・プロセス状況
+## 6.5 ログ・プロセス状況の最終チェック
 
-* MySQL: `SHOW PROCESSLIST;`
-* Tomcat: `tail -n100 catalina.out | grep -i exception`
+1. **MySQL 側**
+
+   ```sql
+   SHOW PROCESSLIST;
+   SHOW VARIABLES LIKE 'character_set%';
+   ```
+2. **Tomcat 側**
+
+   ```bash
+   sudo grep -i exception /var/log/tomcat10/catalina.out
+   sudo grep -i error /var/log/tomcat10/catalina.out
+   ```
+3. **JVM メトリクス確認**
+
+   * JMX や `jstat` で GC ログ、スレッド数、ヒープ使用量を一通りチェック
 
 ---
 
-# 7. 付録：MySQL ネイティブインストール（ソースビルド）
+### 6.x よくある落とし穴
 
-Ubuntu 22.04 で MySQL 8.0.33 をソースからビルド・インストールする手順。
+* **WAR のキャッシュ**:
+
+  * 旧バージョンが残っていると混在起動してテストに失敗
+* **プロパティ読み込み**:
+
+  * `-Dspring.profiles.active` の指定漏れでデフォルト（PostgreSQL）が使われる
+* **文字化け**:
+
+  * MySQL コネクション文字コード設定が漏れていると日本語が文字化け
+
+
 
 ---
 
