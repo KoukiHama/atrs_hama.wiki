@@ -3,7 +3,7 @@
 ### 1.1 本書の目的
 
 本書は、航空券予約システム「ATRS（Airline Ticket Reservation System）」を、**Ubuntu 22.04 LTS 環境上に構築・起動するための手順書**です。
-ATRS は教育・学習用途の Web アプリケーションであり、以下のモダンな技術スタックを採用しています：
+ATRS は、以下の技術スタックを採用しています：
 
 * Spring Framework 6.x（Servlet 6.0）
 * PostgreSQL（ソースビルド版）
