@@ -1089,6 +1089,33 @@ ls /opt/tomcat/var/reports/reservation
 
 出力された帳票を PDF ビューアで開くことで、帳票機能が動作していることを確認できます。
 
+---
+
+## 6. 開発環境での簡易起動（Cargo プラグイン）
+
+本番用 Tomcat10 にデプロイする前に、「手早く動作確認したい」「IDE から起動したい」といった開発用途向けに、Maven の Cargo プラグイン経由でアプリケーションを起動することができます。
+
+### 手順
+
+1. ソースコードを展開したディレクトリ（`pom.xml` のあるルート）に移動してビルドします。
+
+   ```bash
+   mvn clean install -P default
+   ```
+
+2. `atrs-web` モジュールを対象に、Cargo プラグインで組み込み Tomcat を起動します。
+
+   ```bash
+   mvn cargo:run -P default -f atrs-web/pom.xml
+   ```
+
+* `-P default`：`default` プロファイル（PostgreSQL や共通設定）を使用
+* `cargo:run`：Maven が自動で Tomcat をダウンロード・起動し、`http://localhost:8080/atrs/` に展開します
+
+> **ポイント**
+>
+> * 本手順は開発／動作確認用です。本番環境では第7章に従い、ビルド済 WAR を Tomcat10 へデプロイしてください。
+> * IDE からも同じコマンドを呼び出せるため、コード変更→即リロードのサイクルが高速化できます。
 
 ---
 
