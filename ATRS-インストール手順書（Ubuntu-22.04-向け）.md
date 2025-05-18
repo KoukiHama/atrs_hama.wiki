@@ -6,7 +6,6 @@
 ATRS は教育・学習用途の Web アプリケーションであり、以下のモダンな技術スタックを採用しています：
 
 * Spring Framework 6.x（Servlet 6.0）
-* MyBatis
 * PostgreSQL（ソースビルド版）
 * Apache Tomcat 10（バイナリ版）
 * Java 17/21（Jakarta EE 10 対応）
