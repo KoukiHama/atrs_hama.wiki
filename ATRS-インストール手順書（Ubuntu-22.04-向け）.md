@@ -298,7 +298,7 @@ mvn validate
 1. PostgreSQL の対話モード `psql` にスーパーユーザーでログインします。
 
    ```bash
-   sudo -u postgres psql
+   sudo -u postgres psql -h /tmp
    ```
 
 2. データベース `atrs` を UTF-8 で作成します。
