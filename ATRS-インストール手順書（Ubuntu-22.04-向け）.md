@@ -27,9 +27,6 @@ ATRS は教育・学習用途の Web アプリケーションであり、以下�
 * Tomcat 起動後の動作確認とトラブルシュート
 * 開発用に Maven Cargo プラグインを使った組み込みTomcat起動手順（第6章で解説）
 
----
-
-
 ### 1.3 対応環境（構成バージョン）
 
 | 項目         | バージョン例 / 備考                                                          |
@@ -70,12 +67,6 @@ ATRS は教育・学習用途の Web アプリケーションであり、以下�
 
 ---
 
-この 1 章は、以降の環境構築・設定・ビルド・デプロイ手順に向けた前提の共有と、読者が想定される環境・目的に対して本書が整合していることを明示しています。
-
-
-
----
-
 ## 第2章：前提環境構築
 
 本章では、ATRS アプリケーションを Ubuntu 22.04 LTS 上で構築・実行するために必要な開発環境を整えます。
@@ -100,8 +91,6 @@ sudo apt install -y build-essential curl wget unzip vim git tar
 | `vim`             | テキスト編集（任意のエディタでも可）          |
 | `tar`             | アーカイブ展開用（Tomcat 配布物）        |
 
----
-
 ### 2.2 OpenJDK 21.0.7 のインストール
 
 ATRS は Spring Framework 6.x に依存しており、**Java 17 以上**が必須です。本手順では最新の LTS である **OpenJDK 21.0.7** を使用します。
@@ -124,8 +113,6 @@ java -version
 openjdk version "21.0.7" 2025-04-16
 OpenJDK Runtime Environment (build 21.0.7+6-Ubuntu-0ubuntu124.04)
 ```
-
----
 
 ### 2.3 Maven のインストール
 
@@ -150,7 +137,7 @@ Java version: 21.0.7
 
 > Maven 3.8.6 以上であることを確認してください。
 
----
+
 
 ### 2.4 Git のインストール（ソース取得用）
 
@@ -171,8 +158,6 @@ git --version
 ```
 git version 2.34.1
 ```
-
----
 
 ### 2.5 Tomcat 10 のバイナリインストール（公式サイトより取得）
 
@@ -198,8 +183,6 @@ wget https://dlcdn.apache.org/tomcat/tomcat-10/v10.1.16/bin/apache-tomcat-10.1.1
 sudo tar -xvzf apache-tomcat-10.1.16.tar.gz -C /opt/tomcat --strip-components=1
 sudo chown -R tomcat:tomcat /opt/tomcat
 ```
-
----
 
 #### 2.5.3 systemd による Tomcat サービス登録
 
@@ -271,9 +254,6 @@ sudo wget https://ftp.postgresql.org/pub/source/v15.4/postgresql-15.4.tar.gz
 sudo tar -xvzf postgresql-15.4.tar.gz
 cd postgresql-15.4
 ```
-
-
----
 
 ## 2.7 PostgreSQL の構築（ソースビルド）
 
@@ -411,8 +391,6 @@ sudo -u postgres psql -h /tmp
 初期化オプション `--encoding=UTF8 --locale=en_US.UTF-8` を指定することで、後続のデータベースが UTF-8 かつ ANSI な照合順序で動作するようになります。これは ATRS のテーブル設計や SQL 実行において **全角・半角・記号等の文字列処理で重要**です。
 
 ---
-
-
 
 ## 2.8 ATRS ソースコードの取得と初期構成
 
