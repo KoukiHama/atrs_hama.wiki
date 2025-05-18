@@ -1,5 +1,3 @@
-# ATRS インストール手順書（Ubuntu 22.04 LTS – PostgreSQL版）
-
 ## 1. はじめに
 
 ### 1.1 本書の目的
@@ -862,10 +860,7 @@ sudo grep -i error /var/log/postgresql/postgresql-15-main.log
 
 ---
 
-
-# 付録
-
-## A. apt パッケージによる PostgreSQL インストール
+## 付録A. apt パッケージによる PostgreSQL インストール
 
 この付録では、PostgreSQL をソースからビルドせず、APT パッケージ管理システムを用いて簡易にインストールする方法を紹介します。あくまで開発・検証向けの簡易手順であり、本手順書本編（2.4章）のソースビルド版とは排他です。
 
@@ -923,7 +918,7 @@ PostgreSQL は `active (exited)` 状態が正常です。これは親プロセ�
 ---
 
 
-## B. Tomcat ネイティブインストール（バイナリ配布版）
+## 付録B. Tomcat ネイティブインストール（バイナリ配布版）
 
 本編では `apt` による Tomcat10 の導入を基本としていますが、ここでは公式サイトからバイナリを取得して `/opt/tomcat` に直接配置する方法を紹介します。
 
