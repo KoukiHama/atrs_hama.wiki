@@ -79,29 +79,157 @@ sudo systemctl enable --now tomcat10
 * Java 17／Maven／Git が利用可能
 * Tomcat10 が動作中（[http://localhost:8080](http://localhost:8080) にアクセスできる）
 
-次は「3. PostgreSQL インストール＆データベース準備」へ進む。
+---
 
-```
-```
+## 3. PostgreSQL インストール＆データベース準備
 
-## 3. 動作確認環境
-
-| コンポーネント      | バージョン            | 備考                             |
-|---------------------|-----------------------|----------------------------------|
-| OS                  | Ubuntu 22.04 LTS      | —                                |
-| Java VM             | OpenJDK 17            | `apt install openjdk-17-jdk`     |
-| Maven               | 3.8.6                 | `apt install maven`              |
-| Git                 | 任意                  | `apt install git`                |
-| Tomcat              | 10.1.x                | `apt install tomcat10`           |
-| PostgreSQL          | 17.5（ソースビルド）  | 以下でソースからインストール     |
+ATRS が利用する PostgreSQL をソースパッケージではなく apt でインストールし、UTF-8 環境のデータベースと接続ユーザーを作成する。
 
 ---
 
-## 4. 前提条件
+### 3.1 PostgreSQL インストール
 
-- Ubuntu 22.04 を管理者権限で操作できる  
-- ネットワーク経由で Maven 中央リポジトリ・GitHub にアクセス可能  
-- `sudo` によるパッケージ管理とサービス起動が行える  
+```bash
+sudo apt update
+sudo apt install -y postgresql postgresql-client
+````
+
+* **postgresql**：サーバ本体
+* **postgresql-client**：psql CLI などクライアントツール
+
+---
+
+### 3.2 サービス起動確認
+
+```bash
+sudo systemctl enable --now postgresql
+sudo systemctl status postgresql
+```
+
+* **enable**：OS 起動時に自動スタート
+* **status**：active (running) を確認
+
+---
+
+### 3.3 データベース作成
+
+PostgreSQL のデフォルトテンプレート（template1）が SQL\_ASCII の場合があるため、UTF-8 作成には template0 を指定する。
+
+```bash
+sudo -u postgres psql << 'EOF'
+-- ATRS 用データベースを UTF-8 で作成
+CREATE DATABASE atrs
+  WITH
+    ENCODING   = 'UTF8'
+  , LC_COLLATE = 'en_US.UTF-8'
+  , LC_CTYPE   = 'en_US.UTF-8'
+  , TEMPLATE   = template0;
+EOF
+```
+
+* **ENCODING**：文字エンコーディングを UTF-8 に固定
+* **LC\_COLLATE/LC\_CTYPE**：ソート＆比較順序を指定
+* **TEMPLATE=template0**：既存テンプレートのエンコーディングに依存せず作成
+
+---
+
+### 3.4 接続ユーザー作成と権限付与
+
+```bash
+sudo -u postgres psql << 'EOF'
+-- ATRS 接続用ユーザー作成
+CREATE USER IF NOT EXISTS atrs_user
+  WITH PASSWORD 'your_password';
+
+-- 全データベース操作権限付与
+GRANT ALL PRIVILEGES ON DATABASE atrs TO atrs_user;
+EOF
+```
+
+* **CREATE USER IF NOT EXISTS**：再実行安全
+* **GRANT ALL PRIVILEGES**：DDL／DML／接続すべてを許可
+
+---
+
+### 3.5 接続確認
+
+```bash
+psql -U atrs_user -d atrs -h localhost -W -c "\dt"
+```
+
+* `\dt` でテーブル一覧（現状は空）が表示されれば OK
+
+---
+
+**この章のゴール**
+
+* PostgreSQL サーバがインストールされ、起動している
+* ATRS 用データベース `atrs` が UTF-8 で作成されている
+* 接続ユーザー `atrs_user` に権限が付与されている
+
+
+---
+
+## 4. アプリケーション設定変更
+
+````markdown
+## 4. アプリケーション設定変更（差分のみ）
+
+ATRS の標準リポジトリではすでに PostgreSQL 用に設定されているため、この章で行う「追加修正はありません」。念のため「元ファイルと同じであること」を diff 形式で明示します。
+
+---
+
+### 4.1 Spring プロパティ
+
+**対象**  
+`atrs-env/src/main/resources/META-INF/spring/atrs-infra.properties`
+
+```diff
+--- atrs-infra.properties (original)
++++ atrs-infra.properties (current)
+@@ -1,5 +1,5 @@
+-database=POSTGRESQL
+-database.url=jdbc:postgresql://localhost:5432/atrs
+-database.username=postgres
+-database.password=postgres
+-database.driverClassName=org.postgresql.Driver
++# すべて PostgreSQL 用にデフォルト設定済み
++# （変更不要）
+````
+
+---
+
+### 4.2 Maven SQL プラグインプロファイル
+
+**対象**
+`atrs-initdb/pom.xml` の `<profiles>` セクション
+
+```diff
+--- pom.xml (original)
++++ pom.xml (current)
+@@ -10,12 +10,12 @@
+-  <profile>
+-    <id>integration-test-postgres</id>
+-    <activation>
+-      <activeByDefault>true</activeByDefault>
+-    </activation>
+-    <properties>
+-      <!-- PostgreSQL 用設定 -->
+-      <db.url>jdbc:postgresql://127.0.0.1:5432/atrs</db.url>
+-      <db.username>postgres</db.username>
+-      <db.password>postgres</db.password>
+-      <!-- 以下省略 -->
+-    </properties>
+-  </profile>
++  <!-- integration-test-postgres プロファイルは
++       デフォルトで PostgreSQL 用設定済みのため
++       追加修正不要 -->
+```
+
+
+
+
+
 
 ---
 
@@ -391,4 +519,66 @@ sudo grep -i error /var/log/postgresql/postgresql-17.5-main.log
 ```
 
 * 両ログとも致命的なエラー／例外が出ていなければ完了
+
+
+# Option B: ソース（バイナリ配布）からネイティブインストール
+
+Ubuntu 標準のパッケージ版ではなく、公式バイナリを直接取得して Tomcat10.1.x を `/opt/tomcat` にインストールし、systemd でサービス化する手順。
+
+```bash
+# 1. tomcat 用ユーザー・グループ作成
+sudo groupadd tomcat     || true
+sudo useradd -r -g tomcat -s /bin/false tomcat
+
+# 2. インストール先ディレクトリ作成
+sudo mkdir -p /opt/tomcat
+sudo chown tomcat:tomcat /opt/tomcat
+
+# 3. 公式バイナリダウンロード（バージョンは最新を確認して置き換え）
+cd /tmp
+wget https://dlcdn.apache.org/tomcat/tomcat-10/v10.1.16/bin/apache-tomcat-10.1.16.tar.gz
+
+# 4. 展開＆配置
+sudo tar zxvf apache-tomcat-10.1.16.tar.gz -C /opt/tomcat --strip-components=1
+sudo chown -R tomcat:tomcat /opt/tomcat
+
+# 5. systemd ユニットファイル作成
+cat << 'EOF' | sudo tee /etc/systemd/system/tomcat.service
+[Unit]
+Description=Apache Tomcat Web Application Server
+After=network.target
+
+[Service]
+Type=forking
+User=tomcat
+Group=tomcat
+
+Environment="JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64"
+Environment="CATALINA_PID=/opt/tomcat/temp/tomcat.pid"
+Environment="CATALINA_HOME=/opt/tomcat"
+Environment="CATALINA_BASE=/opt/tomcat"
+Environment="CATALINA_OPTS=-Xms512M -Xmx1024M"
+Environment="JAVA_OPTS=-Djava.security.egd=file:///dev/urandom"
+
+ExecStart=/opt/tomcat/bin/startup.sh
+ExecStop=/opt/tomcat/bin/shutdown.sh
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# 6. systemd 登録＆起動
+sudo systemctl daemon-reload
+sudo systemctl enable --now tomcat
+
+# 7. 動作確認
+sudo systemctl status tomcat
+curl -I http://localhost:8080
+````
+
+**ポイント**
+
+  * `JAVA_HOME` は環境に応じて調整
+  * `/opt/tomcat` 以下は常に `tomcat:tomcat` 所有に
+  * JVMオプションやメモリ設定は `CATALINA_OPTS`／`JAVA_OPTS` で変更可能
 
