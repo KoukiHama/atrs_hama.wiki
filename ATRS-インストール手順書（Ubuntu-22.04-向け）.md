@@ -310,8 +310,7 @@ mvn validate
 2. データベース `atrs` を UTF-8 で作成します。
 
    ```sql
-CREATE DATABASE atrs
-  WITH ENCODING = 'UTF8'
+   CREATE DATABASE atrs   WITH ENCODING = 'UTF8'
        LC_COLLATE = 'en_US.UTF-8'
        LC_CTYPE = 'en_US.UTF-8'
        TEMPLATE = template0;
