@@ -301,6 +301,12 @@ mvn validate
    sudo -u postgres psql -h /tmp
    ```
 
+　　なお、PATHが通ってない場合は
+
+   ```bash
+   ssudo -u postgres env "PATH=/opt/pgsql/bin:$PATH" psql -h /tmp
+   ```
+
 2. データベース `atrs` を UTF-8 で作成します。
 
    ```sql
