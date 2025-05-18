@@ -381,9 +381,6 @@ psql -U atrs_user -d atrs -h localhost -W -c "\dt"
 
 ---
 
-ありがとうございます。それでは、**第4章：アプリケーション設定変更** の記載を開始します。以下は、PDF資料（ATRS-Doc.pdf）および GitHub Wiki の記述内容に基づき、必要な要素を整理・再構成した内容です。
-
----
 
 ## 4. アプリケーション設定変更
 
@@ -559,134 +556,173 @@ sudo -u postgres psql -d atrs -c "SELECT COUNT(*) FROM FLIGHT;"
 
 ---
 
+以下に、**6章・7章の修正版**を記載します。Tomcat の `read-only` 問題（`/atrs` 直書き）を解決するため、`report.dir` の変更とそれに伴うディレクトリ準備手順を反映済みです。
+
+---
+了解しました。以下に、\*\*修正済みの第6章「アプリケーションビルド」\*\*を提示します。
+ポイントは、`report.dir` の修正を **ビルド前に必ず行う** という手順を明示した点です。
+
+---
+
 ## 6. アプリケーションビルド
+
+ATRS アプリケーションは、Maven によってマルチモジュール構成でビルドされ、最終的に `atrs-web` モジュールから `.war` ファイルが生成されます。
+この章では、ビルド前の設定変更から WAR ファイル生成までの手順をまとめます。
+
+---
+
+### 6.0 ビルド前のプロパティ修正（重要）
+
+ATRS は帳票出力の際に `report.dir` プロパティで指定されたパスにファイルを書き出そうとします。
+デフォルトでは `/atrs/...` という **書き込みできないシステム直下**になっているため、Tomcat ユーザーが書き込めるディレクトリに変更する必要があります。
+
+#### 対象ファイル
+
+```
+atrs-env/src/main/resources/META-INF/spring/atrs-infra.properties
+```
+
+#### 修正内容
+
+```diff
+-report.dir=/atrs/reports/reservation
++report.dir=/var/lib/tomcat10/atrs-reports/reservation
+```
+
+> 修正を反映した状態でビルドしないと、WAR 内に古いプロパティが残り、起動時に `java.nio.file.FileSystemException: /atrs: Read-only file system` となります。
+
+---
 
 ### 6.1 Maven クリーンビルド
 
-ATRS はマルチモジュール構成の Maven プロジェクトです。すべてのサブモジュールを対象にクリーンビルドし、最終的に `.war` ファイル（Web アプリケーションアーカイブ）を生成します。
-
-#### 手順
+#### 実行手順
 
 ```bash
-# プロジェクトのルート（atrs ディレクトリ）へ移動
+# プロジェクトルートに移動
 cd ~/workspace/atrs/atrs
 
 # クリーンビルド（テストスキップ）
 mvn clean package -DskipTests
 ```
 
-#### 各オプションの説明
+#### コマンド説明
 
-* `clean`: 既存のビルド成果物を削除
-* `package`: すべてのモジュールをビルドし、JAR/WAR を生成
-* `-DskipTests`: 単体テストをスキップし、ビルド時間を短縮
+* `clean`: 以前のビルド成果物（target ディレクトリなど）を削除
+* `package`: コンパイルと WAR パッケージングを実行
+* `-DskipTests`: 単体テストをスキップして高速化
 
-#### 補足
+#### 注意事項
 
-* `~/.m2/repository` に Maven の依存ライブラリがキャッシュされていない場合、初回ビルドでは依存のダウンロードに時間を要する可能性があります。
-* `pom.xml` の `<modules>` に定義されている順序で各モジュールがビルドされます。
+* 初回ビルド時は Maven による依存ライブラリのダウンロードに時間を要します（`~/.m2/repository` へキャッシュ）。
+* `.properties` や `.xml` の変更はビルドし直さないと WAR に反映されません。
 
 ---
 
 ### 6.2 成果物（WAR）確認
 
-ビルドが成功すると、`atrs-web` モジュール配下に WAR ファイルが出力されます。
+ビルド完了後、WAR ファイルが以下に出力されます。
 
-#### 確認手順
+#### 確認コマンド
 
 ```bash
 ls atrs-web/target/
 ```
 
-#### 正常時の出力例
+#### 正常な出力例
 
 ```
-atrs-web-1.11.0.RELEASE.war
+atrs.war
 ```
 
-この WAR ファイルが次章（7. Tomcat へのデプロイ）で使用される配備対象になります。
+この `atrs.war` ファイルを次章で Tomcat の `webapps/` 配下に配置します。
 
-#### 注意事項
-
-* `atrs-web-*.war` のみが出力され、`atrs.war` のようなリネームは後続手順で手動で行います。
-* WAR ファイルが生成されていない場合、ビルドエラーのログ（`[ERROR]`）を確認してください。
 
 ---
-
 
 ## 7. Tomcat へのデプロイ
 
-ATRS をビルドして得られた WAR ファイルを、Tomcat に配置し、実行環境でアプリケーションを起動します。本章では、レポート出力ディレクトリの作成、WAR 配置、Tomcat の起動確認までを手順化します。
+この章では、Maven ビルドによって生成された `atrs.war` を Tomcat にデプロイし、アプリケーションを起動させるまでの手順を説明します。
 
 ---
 
-### 7.1 レポート出力ディレクトリ準備
+### 7.1 レポート出力ディレクトリ準備（report.dir の対応）
 
-ATRS は予約情報の帳票等を出力するため、起動時に書き込み可能なレポートディレクトリを必要とします。これを準備しないと、次のようなエラーが発生します：
+ATRS アプリケーションは、帳票（予約履歴など）を出力するために起動時に `report.dir` で指定されたディレクトリにアクセスします。
 
+`atrs-infra.properties` で以下のように変更している場合：
+
+```properties
+report.dir=/var/lib/tomcat10/atrs-reports/reservation
 ```
-java.nio.file.FileSystemException: /atrs: Read-only file system
-```
 
-#### 対処手順（apt版Tomcat10の場合）：
+そのディレクトリを事前に作成し、Tomcat 実行ユーザーに書き込み権限を付与する必要があります。
+
+#### 実行コマンド（apt 版 Tomcat10 の場合）
 
 ```bash
 sudo mkdir -p /var/lib/tomcat10/atrs-reports/reservation
 sudo chown -R tomcat:tomcat /var/lib/tomcat10/atrs-reports
 ```
 
-> `/atrs` に直接書き込もうとすると read-only な場合があるため、安全に `/var/lib/tomcat10` 配下に作成する構成としています。
+> `/atrs` のような直下パスでは read-only filesystem によりエラーが発生します（FileSystemException など）。
+> 書き込み可能な Tomcat 標準ディレクトリ配下を使用するのが安全です。
 
 ---
 
 ### 7.2 WAR の配置
 
-ATRS をビルドすると、`atrs-web/target/atrs-web-<version>.war` が生成されます。この WAR ファイルを `atrs.war` として Tomcat の `webapps` 配下に配置することで、自動的にデプロイされます。
+Maven ビルド後、`atrs-web/target/atrs.war` に生成された WAR を Tomcat の `webapps/` に配置します。
 
-#### 配置手順（apt版Tomcat10）：
+#### デプロイ手順
 
 ```bash
-# 1. Tomcat 停止（安全な更新のため）
+# 1. Tomcat を停止
 sudo systemctl stop tomcat10
 
-# 2. 旧WAR/展開済みアプリ削除
+# 2. 旧アプリケーション（WAR および展開済ディレクトリ）を削除
 sudo rm -rf /var/lib/tomcat10/webapps/atrs*
 
-# 3. 新しいWARファイル配置
-sudo cp ~/workspace/atrs/atrs-web/target/atrs-web-*.war /var/lib/tomcat10/webapps/atrs.war
+# 3. WAR ファイルを配置
+sudo cp ~/workspace/atrs/atrs-web/target/atrs.war /var/lib/tomcat10/webapps/atrs.war
 
-# 4. Tomcat 再起動
+# 4. Tomcat を起動
 sudo systemctl start tomcat10
 ```
 
-> WAR 配置後、Tomcat が自動的に展開・起動します。ログで進行を確認できます。
+> WAR ファイルのファイル名は必ず `atrs.war` にリネームしてください（`atrs-web-1.11.0.RELEASE.war` のままでは `atrs-web` というコンテキストで展開されてしまいます）。
 
 ---
 
 ### 7.3 起動確認
 
-#### ステータスチェック：
+#### サービスステータス確認
 
 ```bash
 sudo systemctl status tomcat10
 ```
 
-出力に `active (running)` が含まれていれば起動成功です。
+`active (running)` と表示されていれば起動は成功です。
 
-#### ログ確認（重要）：
+---
+
+#### ログ監視（リアルタイム）
 
 ```bash
-# 最新ログをリアルタイムで監視
 sudo journalctl -u tomcat10 -f
-
-# または catalina.out の直近ログ
-sudo tail -n 50 /var/log/tomcat10/catalina.out
 ```
 
-**確認ポイント：**
+または
 
-* `ServletRegistrationBean` の INFO ログが表示されている
-* `SEVERE` や `Exception`、`Caused by` が含まれていない
+```bash
+sudo tail -n 100 /var/log/tomcat10/catalina.out
+```
+
+**チェックポイント：**
+
+* `ServletRegistrationBean` のような Spring Boot の起動ログが出ている
+* `Exception` や `Caused by:`、`FileSystemException` が出ていない
+* `Context [/atrs] startup failed` が表示されていないこと
+
 
 ---
 
