@@ -1,7 +1,4 @@
 
-
-
-````markdown
 # ATRS インストール手順書（Ubuntu 22.04 LTS – PostgreSQL版）
 
 ## 1. TL;DR
