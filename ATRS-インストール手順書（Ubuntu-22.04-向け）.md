@@ -304,18 +304,17 @@ mvn validate
 　　なお、PATHが通ってない場合は
 
    ```bash
-   ssudo -u postgres env "PATH=/opt/pgsql/bin:$PATH" psql -h /tmp
+   sudo -u postgres env "PATH=/opt/pgsql/bin:$PATH" psql -h /tmp
    ```
 
 2. データベース `atrs` を UTF-8 で作成します。
 
    ```sql
-   CREATE DATABASE atrs
-     WITH
-       ENCODING   = 'UTF8'
-     , LC_COLLATE = 'en_US.UTF-8'
-     , LC_CTYPE   = 'en_US.UTF-8'
-     , TEMPLATE   = template0;
+CREATE DATABASE atrs
+  WITH ENCODING = 'UTF8'
+       LC_COLLATE = 'en_US.UTF-8'
+       LC_CTYPE = 'en_US.UTF-8'
+       TEMPLATE = template0;
    ```
 
 3. 接続用ユーザー `atrs_user` を作成し、パスワードを設定します。
