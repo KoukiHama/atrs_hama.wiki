@@ -1,20 +1,91 @@
 
 
 
-## 1. 目的
+````markdown
+# ATRS インストール手順書（Ubuntu 22.04 LTS – PostgreSQL版）
 
-- Ubuntu 上で ATRS（Airline Ticket Reservation System）を動作させる  
-- Web ブラウザから操作できる状態まで導入する  
+## 1. TL;DR
+
+以下のチェックリストに従って進める。完了したらチェックを入れること。
+
+- [ ] **前提環境構築**（OS 更新・Java/Maven/Git/Tomcat インストール）  
+- [ ] **PostgreSQL インストール＆データベース準備**  
+- [ ] **アプリケーション設定変更**（Spring／Tomcat／Maven）  
+- [ ] **SQL スクリプト適用**（DDL/DML 実行＆エラー対処）  
+- [ ] **アプリケーションビルド＆デプロイ**  
+- [ ] **動作確認とテスト**  
 
 ---
 
-## 2. 対象読者
+## 2. 前提環境構築
 
-- Linux（Ubuntu）でサーバ運用・アプリ開発経験がある方  
-- Java／Spring／Maven／Tomcat の基本操作を理解している方  
-- SQL（PostgreSQL）や CLI ツール利用に慣れている方  
+Ubuntu 22.04 上で ATRS を稼働させるために必要な OS・ランタイムを整備する。  
+
+### 2.1 OS 更新と共通ツール
+
+```bash
+sudo apt update
+sudo apt upgrade -y
+sudo apt install -y build-essential curl
+````
+
+* **`build-essential`**：GCC／make 等のビルドツール
+* **`curl`**：ダウンロードやスクリプト取得に利用
 
 ---
+
+### 2.2 Java／Maven／Git インストール
+
+ATRS は Java 17＋Maven ビルドで構成されている。ソース取得には Git を使用。
+
+```bash
+sudo apt install -y openjdk-17-jdk maven git
+```
+
+* **確認**
+
+  ```bash
+  java -version     # OpenJDK 17 が表示されること
+  mvn -version      # Maven 3.x が表示されること
+  git --version     # Git が正常にインストールされていること
+  ```
+
+---
+
+### 2.3 Tomcat10 インストール
+
+ATRS アプリをデプロイするサーブレットコンテナとして Tomcat10 を使用。
+
+#### Option A: apt パッケージで簡易インストール
+
+```bash
+sudo apt install -y tomcat10
+sudo systemctl enable --now tomcat10
+```
+
+* **確認**
+
+  ```bash
+  systemctl status tomcat10   # active (running) を確認
+  curl -I http://localhost:8080/  # HTTP 200 が返ること
+  ```
+
+#### Option B: ソース（バイナリ配布）からネイティブインストール
+
+詳細は付録「Tomcat ネイティブインストール」を参照。
+
+---
+
+**この章のゴール**
+
+* Ubuntu が最新状態
+* Java 17／Maven／Git が利用可能
+* Tomcat10 が動作中（[http://localhost:8080](http://localhost:8080) にアクセスできる）
+
+次は「3. PostgreSQL インストール＆データベース準備」へ進む。
+
+```
+```
 
 ## 3. 動作確認環境
 
