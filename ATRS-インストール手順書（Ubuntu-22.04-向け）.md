@@ -170,235 +170,326 @@ psql -U atrs_user -d atrs -h localhost -W -c "\dt"
 
 ---
 
+
 ## 4. アプリケーション設定変更
 
-````markdown
-## 4. アプリケーション設定変更（差分のみ）
-
-ATRS の標準リポジトリではすでに PostgreSQL 用に設定されているため、この章で行う「追加修正はありません」。念のため「元ファイルと同じであること」を diff 形式で明示します。
+PostgreSQL 前提の ATRS では、Spring のデータソース設定だけ実環境に合わせて書き換えれば動作します。Maven の `integration-test-postgres` プロファイルはデフォルトで正しく設定済みのため、変更不要です。
 
 ---
 
 ### 4.1 Spring プロパティ
 
-**対象**  
+**対象ファイル**  
 `atrs-env/src/main/resources/META-INF/spring/atrs-infra.properties`
 
 ```diff
---- atrs-infra.properties (original)
-+++ atrs-infra.properties (current)
-@@ -1,5 +1,5 @@
--database=POSTGRESQL
--database.url=jdbc:postgresql://localhost:5432/atrs
+--- atrs-infra.properties.orig
++++ atrs-infra.properties
+@@
+-database.url=jdbc:postgresql://127.0.0.1:5432/atrs
 -database.username=postgres
 -database.password=postgres
--database.driverClassName=org.postgresql.Driver
-+# すべて PostgreSQL 用にデフォルト設定済み
-+# （変更不要）
++database.url=jdbc:postgresql://127.0.0.1:5432/atrs   # URL は既存のまま
++database.username=atrs_user                         # ← ここだけ実際のユーザー名に
++database.password=atrs_pass                         # ← ここだけ実際のパスワードに
 ````
+
+* **ここだけ変える**：
+
+  * `database.username`/`database.password` を、先に作成した PostgreSQL ユーザー情報に合わせる
+
+* **このままで OK**：
+
+  * `database=POSTGRESQL`（デフォルト）
+  * `database.driverClassName=org.postgresql.Driver`
 
 ---
 
 ### 4.2 Maven SQL プラグインプロファイル
 
-**対象**
+**対象ファイル**
 `atrs-initdb/pom.xml` の `<profiles>` セクション
 
 ```diff
---- pom.xml (original)
-+++ pom.xml (current)
-@@ -10,12 +10,12 @@
--  <profile>
--    <id>integration-test-postgres</id>
--    <activation>
--      <activeByDefault>true</activeByDefault>
--    </activation>
--    <properties>
--      <!-- PostgreSQL 用設定 -->
--      <db.url>jdbc:postgresql://127.0.0.1:5432/atrs</db.url>
--      <db.username>postgres</db.username>
--      <db.password>postgres</db.password>
--      <!-- 以下省略 -->
--    </properties>
--  </profile>
-+  <!-- integration-test-postgres プロファイルは
-+       デフォルトで PostgreSQL 用設定済みのため
-+       追加修正不要 -->
+--- pom.xml.orig
++++ pom.xml
+@@ No changes required in integration-test-postgres profile
 ```
 
+* **変更不要**：
+  `integration-test-postgres` プロファイルは最初から PostgreSQL 用設定になっているので、そのまま使えます。
 
+---
 
+これで `mvn clean sql:execute -P integration-test-postgres` によるスキーマ／テストデータの投入、および Spring アプリ起動時のデータベース接続が問題なく行えます。
 
 
 
 ---
 
-## 5. パッケージインストール
+## 5. SQLスクリプト適用とエラー対処
+
+ATRS のスキーマ定義とテストデータ投入用 SQL を PostgreSQL に一括適用
+
+---
+
+### 5.1 Maven でまとめて適用
 
 ```bash
-sudo apt update
-sudo apt install -y \
-  openjdk-17-jdk \
-  maven \
-  git \
-  tomcat10
-
-sudo systemctl enable --now tomcat10
+cd atrs-initdb
+mvn clean sql:execute -P integration-test-postgres
 ````
 
----
+* `clean`：前回の成果物（plugin のキャッシュ）をクリア
+* `sql:execute`：`00000_…` → `00100_…` → `00250_…` の順でスクリプトを実行
+* `-P integration-test-postgres`：PostgreSQL 用プロファイルを指定
 
-## 6. PostgreSQL 17.5 のビルド・インストール・設定
+**正常完了条件**
 
-### 6.1 ビルド依存パッケージ
-
-```bash
-sudo apt install -y \
-  build-essential \
-  libreadline-dev \
-  zlib1g-dev \
-  flex \
-  bison \
-  libxml2-dev \
-  libxslt1-dev \
-  libssl-dev
 ```
-
-### 6.2 ソース取得・ビルド・インストール
-
-```bash
-cd /usr/local/src
-sudo git clone --branch REL_17_STABLE \
-    https://github.com/postgres/postgres.git postgresql-17.5
-cd postgresql-17.5
-
-sudo ./configure --prefix=/usr/local/pgsql/17.5 --with-openssl
-sudo make -j"$(nproc)"
-sudo make install
-```
-
-### 6.3 データディレクトリ初期化
-
-```bash
-sudo useradd -m postgres
-sudo mkdir -p /usr/local/pgsql/17.5/data
-sudo chown postgres:postgres /usr/local/pgsql/17.5/data
-
-sudo -u postgres /usr/local/pgsql/17.5/bin/initdb \
-  --encoding=UTF8 \
-  --locale=en_US.UTF-8 \
-  -D /usr/local/pgsql/17.5/data
-```
-
-### 6.4 PATH の設定
-
-```bash
-echo 'export PATH=/usr/local/pgsql/17.5/bin:$PATH' >> ~/.bashrc
-source ~/.bashrc
-```
-
-### 6.5 認証設定（pg\_hba.conf）の調整
-
-```bash
-sudo sed -i "s/^#\(host\s\+all\s\+all\s\+127\.0\.0\.1\/32\s\+\)peer/\1md5/" /usr/local/pgsql/17.5/data/pg_hba.conf
-# または手動で下記を追加
-# host    all     all     127.0.0.1/32    md5
+[INFO] BUILD SUCCESS
 ```
 
 ---
+
+### 5.2 実行ログとエラー検出
+
+Maven 実行時の出力に `[ERROR]` が含まれていないことを確認する。
+ログをファイルに落として grep すると探しやすい。
+
+```bash
+mvn clean sql:execute -P integration-test-postgres 2>&1 | tee migrate.log
+grep '\[ERROR\]' migrate.log
+```
+
+---
+
+## 6. アプリケーションビルド＆デプロイ
+
+スキーマ／テストデータ投入が完了したら、ATRS 本体をビルドし、Tomcat 上にデプロイ、起動確認まで行う。
+
+---
+
+### 6.1 Maven でアプリケーションビルド
+
+```bash
+cd [ATRS ルートディレクトリ]
+mvn clean package -DskipTests
+````
+
+* `clean`：前章で生成された成果物（SQL プラグインのキャッシュなど）を消去
+* `package`：アプリケーションをコンパイルし、`atrs-web/target/atrs-web-<version>.war` を生成
+* `-DskipTests`：テスト実行をスキップしてビルド時間を短縮
+
+**正常完了条件**
+
+```
+[INFO] BUILD SUCCESS
+```
+
+---
+
+### 6.2 Tomcat へのデプロイ
+
+#### 6.2.1 レポート出力ディレクトリの作成と権限設定
+
+ATRS 起動時にレポート出力用ディレクトリを自動生成するため、事前にディレクトリを作成し、Tomcat ユーザーに書き込み権限を付与しておく。
+
+```bash
+# Tomcat10 (apt インストール版) を使う場合
+sudo mkdir -p /var/lib/tomcat10/atrs-reports/reservation
+sudo chown tomcat:tomcat /var/lib/tomcat10/atrs-reports -R
+
+# または /atrs 配下をそのまま使う場合
+sudo mkdir -p /atrs/reports/reservation
+sudo chown tomcat:tomcat /atrs -R
+```
+
+* この手順を行わないと、起動時に以下のエラーで失敗する：
+
+  ```
+  java.nio.file.FileSystemException: /atrs: Read-only file system
+  ```
+
+#### 6.2.2 デプロイ手順
+
+##### Option A: apt インストール版 Tomcat10
+
+```bash
+# 1. 古いアプリケーションをアンデプロイ
+sudo rm -rf /var/lib/tomcat10/webapps/atrs*
+
+# 2. 新 WAR を配置
+sudo cp atrs-web/target/atrs-web-*.war /var/lib/tomcat10/webapps/atrs.war
+
+# 3. Tomcat 再起動
+sudo systemctl restart tomcat10
+```
+
+##### Option B: ソース（/opt/tomcat）インストール版
+
+```bash
+# 1. 古いアプリケーションをアンデプロイ
+sudo rm -rf /opt/tomcat/webapps/atrs*
+
+# 2. 新 WAR を配置
+sudo cp atrs-web/target/atrs-web-*.war /opt/tomcat/webapps/atrs.war
+
+# 3. Tomcat 再起動
+sudo systemctl restart tomcat
+```
+
+* アンデプロイ：古い WAR と展開ディレクトリを完全に削除
+* 配置：生成済み WAR を `/webapps/atrs.war` としてコピー
+* 再起動：Tomcat が自動で展開・起動する
+
+---
+
+### 6.3 起動確認
+
+1. **Tomcat ステータス確認**
+
+   ```bash
+   sudo systemctl status tomcat10   # または tomcat
+   ```
+
+   `active (running)` が表示されていることを確認。
+
+2. **ログチェック**
+   最新のエラー・例外が出ていないか確認。
+
+   ```bash
+   sudo tail -n 50 /var/log/tomcat10/catalina.out
+   # または
+   sudo journalctl -u tomcat10 -f
+   ```
+
+3. **ブラウザ操作テスト**
+
+   ```
+   http://<ホスト名またはIP>:8080/atrs/
+   ```
+
+   * 会員登録 → ログイン
+   * 空席照会 → 便予約 の一連フローを実行し、画面遷移・DB へのレコード登録を確認
+
+---
+
+### 6.4 自動テスト実行（オプション）
+
+テストスイートを実行して回帰検証を行う。
+
+```bash
+mvn test
+```
+
+* テストが失敗した場合は、SQL スクリプトとテストコード間の不整合を疑い、必要に応じて修正。
+
+---
+
+**この章のゴール**
+
+* WAR ファイルを Tomcat にデプロイし、アプリケーションが書き込み権限付きディレクトリを正しく使って起動
+* ログにエラーがなく、UI 操作フローが正常に動作する
+
+
+---
+
 
 ## 7. ソースコード取得
 
-1. **作業ディレクトリ準備**  
+### 7.1 作業ディレクトリ準備
 
-   ```bash
-   cd 
-   mkdir -p workspace/atrs
-   cd workspace/atrs
-   ```
+```bash
+cd ~
+mkdir -p workspace/atrs
+cd workspace/atrs
+````
 
-2. **リポジトリクローン**
+### 7.2 リポジトリクローン
 
-   ```bash
-   git clone --branch 1.11.0.RELEASE https://github.com/Macchinetta/atrs.git
-   cd atrs
-   ```
+```bash
+git clone --branch 1.11.0.RELEASE https://github.com/Macchinetta/atrs.git
+cd atrs
+```
 
-3. **モジュール構成確認**
+### 7.3 モジュール構成確認
 
-   ```bash
-   ls -1
-   # atrs-domain/
-   # atrs-env/
-   # atrs-initdb/
-   # atrs-web/
-   # pom.xml
-   ```
+```bash
+ls -1
+# atrs-domain/
+# atrs-env/
+# atrs-initdb/
+# atrs-web/
+# pom.xml
+```
 
-4. **Git 状態チェック**
+### 7.4 Git 状態チェック
 
-   ```bash
-   git status    # “On branch 1.11.0.RELEASE” を確認
-   git rev-parse HEAD  # コミットハッシュを控える
-   ```
+```bash
+git status    # “On branch 1.11.0.RELEASE” を確認
+git rev-parse HEAD  # コミットハッシュを控える
+```
 
 ---
 
 ## 8. データベース接続設定
 
-1. **PostgreSQL へ接続**
+### 8.1 PostgreSQL へ接続
 
-   ```bash
-   psql -U postgres -d postgres
-   ```
+```bash
+psql -U postgres -d postgres
+```
 
-2. **ATRS 用 DB／ユーザー作成**
+### 8.2 ATRS 用 DB／ユーザー作成
 
-   ```sql
-   -- PostgreSQL は IF NOT EXISTS 非対応のため、直接作成
-   CREATE DATABASE atrs WITH ENCODING='UTF8';
-   CREATE USER atrs_user WITH PASSWORD 'atrs_pass';
-   GRANT ALL PRIVILEGES ON DATABASE atrs TO atrs_user;
-   \q
-   ```
+```sql
+-- PostgreSQL は IF NOT EXISTS 非対応のため、直接作成
+CREATE DATABASE atrs WITH ENCODING='UTF8';
+CREATE USER atrs_user WITH PASSWORD 'atrs_pass';
+GRANT ALL PRIVILEGES ON DATABASE atrs TO atrs_user;
+\q
+```
 
-3. **Spring 設定反映**
+### 8.3 Spring 設定反映
 
-   ```diff
-   --- atrs-env/src/main/resources/META-INF/spring/atrs-infra.properties.orig
-   +++ atrs-env/src/main/resources/META-INF/spring/atrs-infra.properties
-   @@
-   -database.url=jdbc:postgresql://127.0.0.1:5432/atrs
-   -database.username=postgres
-   -database.password=postgres
-   +database.url=jdbc:postgresql://127.0.0.1:5432/atrs
-   +database.username=atrs_user
-   +database.password=atrs_pass
-   ```
+```diff
+--- atrs-env/src/main/resources/META-INF/spring/atrs-infra.properties.orig
++++ atrs-env/src/main/resources/META-INF/spring/atrs-infra.properties
+@@
+-database.url=jdbc:postgresql://127.0.0.1:5432/atrs
+-database.username=postgres
+-database.password=postgres
++database.url=jdbc:postgresql://127.0.0.1:5432/atrs
++database.username=atrs_user
++database.password=atrs_pass
+```
+
 ---
 
 ## 9. スキーマ作成とテストデータ投入
 
-1. **SQL スクリプト実行**
+### 9.1 SQL スクリプト実行
 
-   ```bash
-   cd atrs-initdb
-   mvn clean sql:execute -P integration-test-postgres 2>&1 | tee migrate.log
-   ```
+```bash
+cd atrs-initdb
+mvn clean sql:execute -P integration-test-postgres 2>&1 | tee migrate.log
+```
 
-2. **実行ログ確認**
+### 9.2 実行ログ確認
 
-   ```bash
-   grep "BUILD SUCCESS" migrate.log
-   ```
+```bash
+grep "BUILD SUCCESS" migrate.log
+```
 
-3. **テーブル一覧／データ件数チェック**
+### 9.3 テーブル一覧／データ件数チェック
 
-   ```bash
-   sudo -u postgres psql -d atrs -c "\dt"
-   sudo -u postgres psql -d atrs -c "SELECT COUNT(*) FROM MEMBER;"
-   sudo -u postgres psql -d atrs -c "SELECT COUNT(*) FROM FLIGHT;"
-   ```
+```bash
+sudo -u postgres psql -d atrs -c "\dt"
+sudo -u postgres psql -d atrs -c "SELECT COUNT(*) FROM MEMBER;"
+sudo -u postgres psql -d atrs -c "SELECT COUNT(*) FROM FLIGHT;"
+```
+
 ---
 
 ## 10. アプリケーションビルド
@@ -411,10 +502,10 @@ cd ~/workspace/atrs/atrs
 
 # テストスキップかつクリーンビルド
 mvn clean package -DskipTests
-````
+```
 
 * `clean`：前回ビルド成果物を削除
-* `package`：各モジュールをコンパイル・パッケージ
+* `package`：全モジュールをコンパイル・パッケージ
 * `-DskipTests`：テストを飛ばしてビルド時間を短縮
 
 ### 10.2 成果物確認
@@ -425,7 +516,7 @@ ls atrs-web/target
 ```
 
 * WAR ファイルが生成されていれば成功
-* 見当たらない場合は Maven ログの `ERROR` を確認
+* 見当たらない場合は Maven ログの ERROR を確認
 
 ---
 
@@ -469,7 +560,7 @@ sudo tail -n 50 /var/log/tomcat10/catalina.out
 ```
 
 * `ServletRegistrationBean` の INFO が出力されていること
-* `ERROR` や `SEVERE` 行がないか要チェック
+* ERROR や SEVERE 行がないか要チェック
 
 ---
 
@@ -483,7 +574,7 @@ http://<サーバーIP>:8080/atrs/
 
 * トップページが正常に表示されること
 
-#### 12.2 基本機能テスト
+### 12.2 基本機能テスト
 
 | No. | 操作            | 期待結果           |
 | --- | ------------- | -------------- |
@@ -519,6 +610,8 @@ sudo grep -i error /var/log/postgresql/postgresql-17.5-main.log
 ```
 
 * 両ログとも致命的なエラー／例外が出ていなければ完了
+
+---
 
 
 # Option B: ソース（バイナリ配布）からネイティブインストール
